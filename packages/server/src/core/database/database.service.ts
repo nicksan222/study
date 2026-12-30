@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 import { allDependencies } from '#api/protocol';
@@ -13,6 +13,7 @@ import { RestoreActivation } from './restore-activation.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import { DatabaseStrategy } from './strategies/database.strategy.ts';
 import type { Library, LibraryDatabase, Transaction } from './strategies/database.strategy.ts';
+import { reclaimSpace } from './strategies/library-size.ts';
 
 export type { Transaction } from './strategies/database.strategy.ts';
 
@@ -29,6 +30,7 @@ const COPIED_GENERATION = '00000000-0000-0000-0000-000000000000';
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   private opened?: { library: Library; lease: DatabaseLease };
   private idle = Promise.resolve();
+  private readonly logger = new Logger(DatabaseService.name);
 
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
@@ -61,6 +63,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     }
 
     try {
+      await this.attached(reclaimSpace).catch((error: unknown) => {
+        this.logger.warn(`The unused space of the library was kept: ${String(error)}`);
+      });
       await this.live((tx) => this.revisionRepository.seed(tx));
       const restored = await this.restore.appliedGeneration(this.path);
 

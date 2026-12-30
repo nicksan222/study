@@ -2,14 +2,31 @@ import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
 import { settle } from '../../drawing/support/motion.ts';
-import { oval, split } from '../../drawing/support/outline.ts';
+import { burst, columns, rectangle, split } from '../../drawing/support/outline.ts';
+import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene } from './define-scene.ts';
 
-/** More dots than this in a row are too small to count. */
-const MOST_DOTS = 12;
+/** More steps than this in a row are too small to count, so they stand for several parts each. */
+const MOST_STEPS = 12;
+
+/** How far into the series this part is, as a row of steps. */
+function drawProgress(stage: Stage, box: Box, share: number, count: number): void {
+  const places = columns(box, count, 10);
+
+  for (const [index, place] of places.entries()) {
+    const reached = index < Math.max(1, Math.round(share * count));
+
+    stage.shape(rectangle(place, place.height / 2), {
+      line: stage.ground.ink,
+      width: 5,
+      solid: true,
+      ...(reached && { fill: stage.ground.accent, full: true })
+    });
+  }
+}
 
 /**
  * Opens every part of a series after the first, so someone who scrolls into the middle knows what
@@ -23,36 +40,26 @@ export const chapter = defineScene({
     parts: z.number().int().min(1)
   },
   draw(stage: Stage, { series, part, parts }) {
-    const [number, rest] = split(AREA, 0.48, 20);
-    const [name, dots] = split(rest, 0.72, 20);
+    const [number, rest] = split(AREA, 0.5, 24);
+    const [name, steps] = split(rest, 0.86, 24);
     const arrived = settle(stage.moment.time / 0.5);
     const fill = stage.tint(part);
 
     apart(stage.canvas, () => {
       stage.zoom(number, 0.7 + 0.3 * arrived, (1 - arrived) * -8);
-      stage.shape(oval(number.x, number.y, 205), { fill, solid: true });
+      stage.shape(burst(number, 236, 212, 22), { fill, solid: true });
       stage.words(
         `${part}/${parts}`,
-        { ...number, width: 330, height: 230 },
+        { ...number, width: 350, height: 240 },
         {
-          size: 170,
+          size: 200,
           align: 'center',
           on: fill,
           family: stage.style.display.family
         }
       );
     });
-    stage.display(series, name, { size: 84, align: 'center' });
-
-    if (parts > MOST_DOTS) return;
-
-    const gap = Math.min(60, dots.width / parts);
-
-    for (let index = 0; index < parts; index += 1) {
-      stage.shape(oval(dots.x + (index - (parts - 1) / 2) * gap, dots.y, gap * 0.28), {
-        ...(index < part && { fill }),
-        solid: true
-      });
-    }
+    stage.display(series, name, { align: 'center' });
+    drawProgress(stage, { ...steps, height: 34 }, part / parts, Math.min(parts, MOST_STEPS));
   }
 });

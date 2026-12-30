@@ -9,6 +9,15 @@ export function internalFailure(options?: StudyErrorOptions) {
   return new StudyError('internal', 'Speech model operation failed', options);
 }
 
+/** Another operation holds the model for now; the same request can succeed later. */
+export function busy() {
+  return new StudyError('transient', 'Speech models are in use');
+}
+
+export function narrationTimedOut() {
+  return new StudyError('transient', 'Reading the text aloud took too long');
+}
+
 export function invalidInput(message: string) {
   return new StudyError('invalid_input', message);
 }

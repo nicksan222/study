@@ -4,34 +4,71 @@ import drawings from './symbols.json' with { type: 'json' };
 /** Drawings on a 256 × 256 square, from Phosphor Icons: other names, the shaded part and the lines. */
 const library: Readonly<Record<string, readonly string[]>> = drawings;
 
+/** Everyday things whose drawing has a longer name, or that another drawing also answers to. */
+const plainNames: Readonly<Record<string, string>> = {
+  battery: 'battery-full',
+  beetle: 'bug-beetle',
+  castle: 'castle-turret',
+  chart: 'chart-line-up',
+  computer: 'desktop',
+  dice: 'dice-five',
+  film: 'film-strip',
+  fog: 'cloud-fog',
+  glasses: 'eyeglasses',
+  lens: 'magnifying-glass',
+  map: 'map-trifold',
+  piano: 'piano-keys',
+  puzzle: 'puzzle-piece',
+  rain: 'cloud-rain',
+  scale: 'scales',
+  shirt: 't-shirt',
+  snow: 'cloud-snow',
+  speaker: 'speaker-high'
+};
+
+const joined = (words: string) => words.replaceAll(/[\s_-]+/g, '');
+
+/** Drawings by their names and the other names they go by, written as one word. */
 const byName = new Map<string, string>();
 
 for (const [name, [others = '']] of Object.entries(library))
-  for (const other of [name, ...name.split('-'), ...others.split(',')])
-    if (other && !byName.has(other)) byName.set(other, name);
+  for (const other of others.split(','))
+    if (other && !byName.has(joined(other))) byName.set(joined(other), name);
 
 // A drawing's own name wins over another drawing that only mentions it.
-for (const name of Object.keys(library)) byName.set(name, name);
+for (const name of Object.keys(library)) byName.set(joined(name), name);
 
-/** The drawing that best matches an English word or two, if there is one. */
+for (const [plain, name] of Object.entries(plainNames)) byName.set(plain, name);
+
+/** A word as it is, and what it may be the plural of. */
+const forms = (word: string) => [
+  word,
+  word.replace(/s$/, ''),
+  word.replace(/es$/, ''),
+  word.replace(/ies$/, 'y')
+];
+
+/** Whether a word is what a drawing is called, and not just something the drawing suggests. */
+const isName = (word: string) => word in library || word in plainNames;
+
+/** The drawing called this, or else one that also goes by it. */
+function named(words: string): string | undefined {
+  const asked = forms(joined(words));
+  const word = asked.find(isName) ?? asked.find((form) => byName.has(form));
+
+  return word ? byName.get(word) : undefined;
+}
+
+/**
+ * The drawing an English word or two ask for, if there is one. In "oak tree" the last word says
+ * what it is, but only a drawing of exactly that will do. Taking any word that matches would draw
+ * a "tree of life" as a lifebuoy, and no picture is better than a wrong one.
+ */
 export function findSymbol(words: string): string | undefined {
-  const asked = words
-    .toLowerCase()
-    .trim()
-    .replaceAll(/[\s_]+/g, '-');
-  const singular = (word: string) => word.replace(/(?<=\w{3})e?s$/, '');
+  const asked = words.toLowerCase().trim();
+  const last = asked.split(/[\s_-]+/).at(-1)!;
 
-  for (const word of [asked, singular(asked), ...asked.split('-').toReversed()]) {
-    const found =
-      byName.get(word) ??
-      byName.get(word.replaceAll('-', ' ')) ??
-      byName.get(singular(word)) ??
-      byName.get(word.replace(/s$/, ''));
-
-    if (found) return found;
-  }
-
-  return undefined;
+  return named(asked) ?? (forms(last).some(isName) ? named(last) : undefined);
 }
 
 /** Draws a symbol centred on `x`, `y`. */

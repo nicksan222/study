@@ -57,16 +57,17 @@ export const shortSchema = z.object({
   /** Position within the shorts one topic was split into. */
   part: z.int(),
   parts: z.int(),
+  /** `rendering` also while a short is drawn again; its earlier video plays until then. */
   status: z.enum(['rendering', 'ready', 'failed']),
+  /** Why the latest drawing failed. A short that is `ready` went back to its earlier video. */
   errorKind: errorKindSchema.nullable(),
   /** The spoken words, in order, for readers who cannot watch or hear. */
   transcript: z.string(),
   question: shortQuestionSchema.nullable(),
-  /** Null until the video is ready. */
+  /** Null, like `bytes`, until there is a video to play. */
   durationMs: z.int().nullable(),
   bytes: z.int().nullable(),
   voiced: z.boolean(),
-  seen: z.boolean(),
   createdAt: z.bigint()
 });
 

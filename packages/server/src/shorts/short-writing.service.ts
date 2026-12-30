@@ -6,8 +6,7 @@ import type { SourceId } from '#api/ids';
 import { contentInputKey } from '#api/inputs';
 import type { ContentInput } from '#api/inputs';
 import { AgentRunner, ContextPreparationService } from '#core/ai';
-import type { Agent } from '#core/ai';
-import type { StepRun } from '#core/workflows';
+import type { Agent, ContextOptions } from '#core/ai';
 import { MaterialsService } from '#materials';
 import { SettingsService } from '#settings';
 import { Language } from '#settings/api';
@@ -16,19 +15,19 @@ import { SourcesService } from '#sources';
 import { shortsStudyContext } from './agents/short-notes.agent.ts';
 import { ShortScriptAgent } from './agents/short-script.agent.ts';
 import { ShortsPlanAgent } from './agents/shorts-plan.agent.ts';
-import type { ShortLanguage } from './entities/short.entity.ts';
-import type { ShortScript, Writing } from './shorts.service.types.ts';
+import type { ShortLanguage, ShortRequest } from './entities/short.entity.ts';
+import type { ShortScript, Writing, WritingMaterial } from './shorts.service.types.ts';
 import type { PicturedPrompt } from './support/pictured-prompt.ts';
 import { ScriptCheck } from './support/script-check.ts';
+import { fittingPrompt, isDrawable, numbersOf } from './support/short-picture.ts';
 import type { ShortPicture } from './support/short-picture.ts';
-import type { ShortTopic } from './support/short-writing.ts';
-import { planTask, scriptTask } from './support/writing-tasks.ts';
+import { acceptedTopics } from './support/short-topics.ts';
+import { MOST_SCENES } from './support/short-writing.ts';
+import type { RejectedScript, ShortTopic } from './support/short-writing.ts';
+import { planTask, requestTask, scriptTask } from './support/writing-tasks.ts';
 
 /** A feed of shorts reads pictures again for each video, so a request keeps to this many. */
 const MOST_PICTURES = 48;
-
-/** What one prompt can show a model; the others are described by their text. */
-const MOST_SHOWN = 12;
 
 const inputKeySchema = z.string().min(1);
 
@@ -50,6 +49,84 @@ export class ShortWritingService {
 
   /** The pictures in the material, in reading order. A picture chosen as material is one too. */
   async pictures(inputs: readonly ContentInput[]): Promise<ShortPicture[]> {
+    const pictures: ShortPicture[] = [];
+
+    for (const [id, description] of await this.describedPictures(inputs)) {
+      if (pictures.length === MOST_PICTURES) break;
+
+      const source = await this.sources.find({ id });
+
+      if (source && isDrawable(source))
+        pictures.push({ id, description, mime: source.mime, bytes: Number(source.sizeBytes) });
+    }
+
+    return pictures;
+  }
+
+  /**
+   * The request with its material, condensed when it is long. Every writer of the request starts
+   * from it, so it is prepared once.
+   */
+  async material(
+    request: ShortRequest,
+    options: Pick<ContextOptions<string>, 'preflight' | 'steps' | 'run'>
+  ): Promise<WritingMaterial> {
+    const task = requestTask(request);
+
+    if (!request.inputs.length) return { prompt: task, search: () => [] };
+
+    return this.context.prepare(shortsStudyContext, task, {
+      ...options,
+      scope: 'shorts-material-v1',
+      sources: {
+        referenceSchema: inputKeySchema,
+        documents: request.inputs.map((input) => ({
+          key: contentInputKey(input),
+          reference: contentInputKey(input),
+          load: async () => this.materials.contentInput(input)
+        }))
+      }
+    });
+  }
+
+  async plan(writing: Writing): Promise<ShortTopic[]> {
+    const { request, pictures } = writing;
+    const shown = fittingPrompt(numbersOf(pictures), pictures);
+    const { topics } = await this.write(
+      ShortsPlanAgent,
+      'plan',
+      planTask(request, pictures, shown),
+      shown,
+      writing
+    );
+
+    return acceptedTopics(topics, request, pictures);
+  }
+
+  /** A checked script, or the rejected one with what its writer has to change. */
+  async script(
+    topic: ShortTopic,
+    earlier: RejectedScript | undefined,
+    writing: Writing
+  ): Promise<{ script?: ShortScript; rejected?: RejectedScript }> {
+    const { pictures, language } = writing;
+    const shown = fittingPrompt(topic.pictures, pictures);
+    const written = await this.write(
+      ShortScriptAgent,
+      'draft',
+      scriptTask(topic, pictures, shown, earlier),
+      shown,
+      writing
+    );
+    const { script, problems } = new ScriptCheck(topic.pictures, language, MOST_SCENES).script(
+      written
+    );
+
+    return script ? { script } : { rejected: { ...written, problems } };
+  }
+
+  /** What the material says about each of its images, in reading order. */
+  private async describedPictures(inputs: readonly ContentInput[]) {
     const found = new Map<SourceId, string>();
 
     for (const input of inputs) {
@@ -62,100 +139,37 @@ export class ShortWritingService {
           found.set(content.sourceId, content.alt);
     }
 
-    const pictures: ShortPicture[] = [];
-
-    for (const [id, description] of found)
-      if (pictures.length < MOST_PICTURES && (await this.sources.find({ id }))?.kind === 'image')
-        pictures.push({ id, description });
-
-    return pictures;
+    return found;
   }
 
-  async plan(writing: Writing): Promise<ShortTopic[]> {
-    const { request, pictures } = writing;
-    const { topics } = await this.write(
-      ShortsPlanAgent,
-      'plan',
-      planTask(request, pictures),
-      pictures.map((_, index) => index + 1),
-      writing
-    );
-
-    return topics.map((topic) => ({
-      ...topic,
-      sequence: request.sequence ?? topic.sequence,
-      pictures: topic.pictures.filter((number) => pictures[number - 1])
-    }));
-  }
-
-  /** A checked script, or what its writer has to change. */
-  async script(
-    topic: ShortTopic,
-    problems: string,
-    writing: Writing
-  ): Promise<{ script?: ShortScript; problems?: string }> {
-    const { request, pictures } = writing;
-    const written = await this.write(
-      ShortScriptAgent,
-      'script',
-      scriptTask(request, topic, pictures, problems),
-      topic.pictures,
-      writing
-    );
-
-    return new ScriptCheck(pictures.length).script(written);
-  }
-
+  /** The material comes first in every prompt, so a provider can reuse what it already read. */
   private async write<Output>(
     type: Type<Agent<PicturedPrompt, Output>>,
-    scope: 'plan' | 'script',
+    purpose: 'plan' | 'draft',
     task: string,
     shown: readonly number[],
-    { request, pictures, run, preflight }: Writing
+    { pictures, language, material, run, preflight }: Writing
   ): Promise<Output> {
-    const agent = this.agents.agent(type);
-    const { prompt, search } = await this.material(request.inputs, task, scope, run, preflight);
-    const input = { prompt, pictures: await this.shown(shown.slice(0, MOST_SHOWN), pictures) };
+    const input = {
+      prompt: `${material.prompt}\n\nYour task:\n${task}`,
+      pictures: await this.shown(shown, pictures)
+    };
 
     await preflight();
 
-    const output = await this.agents.runAgent(agent, input, {
+    const output = await this.agents.runAgent(this.agents.agent(type), input, {
       ...run,
-      purpose: scope === 'plan' ? 'plan' : 'draft',
+      purpose,
+      language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH,
       maxSteps: 3,
       maxRetries: 0,
       recordInput: false,
-      searchSources: search
+      searchSources: material.search
     });
 
     await preflight();
 
     return output as Output;
-  }
-
-  /** The task followed by the material it is about, or on its own when only a topic was given. */
-  private async material(
-    inputs: readonly ContentInput[],
-    task: string,
-    scope: string,
-    run: StepRun,
-    preflight: () => Promise<void>
-  ) {
-    if (!inputs.length) return { prompt: task, search: () => [] };
-
-    return this.context.prepare(shortsStudyContext, task, {
-      scope: `shorts-${scope}-v1`,
-      preflight,
-      run: { ...run, purpose: 'prepare' },
-      sources: {
-        referenceSchema: inputKeySchema,
-        documents: inputs.map((input) => ({
-          key: contentInputKey(input),
-          reference: contentInputKey(input),
-          load: async () => this.materials.contentInput(input)
-        }))
-      }
-    });
   }
 
   private async shown(numbers: readonly number[], pictures: readonly ShortPicture[]) {

@@ -24,6 +24,8 @@ export interface Ground {
   readonly accent: string;
   /** Layers in front of the background, far to near. */
   readonly land?: readonly [string, string, string];
+  /** A dark sky with stars and a moon. */
+  readonly night?: true;
 }
 
 export interface Style {
@@ -69,7 +71,8 @@ export const styles = {
         sky: ['#1c2a5a', '#5a5f9e'],
         ink: '#fff4d6',
         accent: '#ffc64b',
-        land: ['#46518f', '#2c3a70', '#16214a']
+        land: ['#46518f', '#2c3a70', '#16214a'],
+        night: true
       }
     ],
     tints: ['#e2502f', '#f0b233', '#1f7f9c', '#7a4f9e', '#4f8f4a', '#d96a8f'],

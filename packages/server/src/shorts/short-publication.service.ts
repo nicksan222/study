@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
 import type { ErrorKind } from '#api/errors';
-import type { ShortId } from '#api/ids';
 import { Clock } from '#core/clock';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
@@ -15,12 +14,13 @@ import type { ShortRequest } from './entities/short.entity.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import type { NewShort, RenderClaim } from './shorts.repository.types.ts';
 import type {
+  RenderRequest,
   RequestClaim,
   ShortDrawing,
   ShortScripts,
   ShortVideo
 } from './shorts.service.types.ts';
-import { partsOf } from './support/short-parts.ts';
+import { partsWithinLimit } from './support/short-parts.ts';
 import { requestView, storedPages, storedPictures } from './support/short-view.ts';
 
 const changes = ['shorts'] as const;
@@ -60,13 +60,22 @@ export class ShortPublicationService {
 
   /**
    * Stores every part of every script and asks for its video. The feed reads the newest short
-   * first, so the last part is stored first and the parts of a series play in order.
+   * first, so the last part is stored first and the parts of a series play in order. Their videos
+   * are asked for in the order they play, so the first is ready first.
    */
   async publishInTransaction(tx: Transaction, scripts: ShortScripts): Promise<void> {
-    const parts = scripts.scripts.flatMap((script) => partsOf(script, scripts.language));
+    const parts = partsWithinLimit(scripts);
+    const asked = crypto.randomUUID();
+    const stored: RenderRequest[] = [];
 
-    for (const [position, part] of [...parts.entries()].toReversed())
-      await this.store(tx, scripts, part, position);
+    for (const [position, part] of [...parts.entries()].toReversed()) {
+      // Events asked for in the same moment are started in the order of their ids.
+      const eventId = `${asked}:${String(position).padStart(4, '0')}`;
+
+      stored.unshift(await this.store(tx, scripts, part, position, eventId));
+    }
+
+    for (const short of stored) await this.requestVideo(tx, short);
   }
 
   async failRequest(claim: RequestClaim, kind: ErrorKind, owner: AgentRunOwner) {
@@ -94,28 +103,36 @@ export class ShortPublicationService {
     await this.database.transaction(changes, async (tx) => {
       await this.retirement.assertActive(tx, owner);
 
-      if (!(await this.shorts.claimed(tx, claim))) return;
+      const short = await this.shorts.claimed(tx, claim);
+
+      if (!short) return;
 
       await this.shorts.saveVideo(tx, {
         short_id: claim.id,
-        video: video.video,
-        poster: video.poster,
+        event_id: claim.eventId,
+        style: short.style,
         duration_ms: BigInt(Math.round(video.seconds * 1000)),
-        voiced: video.voiced
+        voiced: video.voiced,
+        poster: video.poster,
+        video: video.video
       });
     });
   }
 
+  /** Records a failure. A short that was drawn before goes back to the video it still has. */
   async failVideo(claim: RenderClaim, kind: ErrorKind, owner: AgentRunOwner): Promise<void> {
     await this.database.transaction(changes, async (tx) => {
       await this.retirement.assertActive(tx, owner);
 
-      if (await this.shorts.claimed(tx, claim))
-        await this.shorts.updateShort(tx, claim.id, { error_kind: kind });
+      if (!(await this.shorts.claimed(tx, claim))) return;
+
+      const drawn = await this.shorts.drawn(tx, claim.id);
+
+      await this.shorts.updateShort(tx, claim.id, { ...drawn, error_kind: kind });
     });
   }
 
-  async requestVideo(tx: Transaction, short: { requestId: string; id: ShortId; eventId: string }) {
+  async requestVideo(tx: Transaction, short: RenderRequest): Promise<void> {
     await this.outbox.emit(tx, {
       type: 'ShortRenderRequested',
       eventId: short.eventId,
@@ -128,8 +145,13 @@ export class ShortPublicationService {
     });
   }
 
-  private async store(tx: Transaction, scripts: ShortScripts, part: NewShort, position: number) {
-    const eventId = crypto.randomUUID();
+  private async store(
+    tx: Transaction,
+    scripts: ShortScripts,
+    part: NewShort,
+    position: number,
+    eventId: string
+  ): Promise<RenderRequest> {
     const { id } = await this.shorts.insertShort(tx, {
       request_id: scripts.requestId,
       title: part.title,
@@ -144,6 +166,6 @@ export class ShortPublicationService {
       created_at: this.clock.unixSeconds()
     });
 
-    await this.requestVideo(tx, { requestId: scripts.requestId, id, eventId });
+    return { requestId: scripts.requestId, id, eventId };
   }
 }

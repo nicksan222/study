@@ -1,77 +1,140 @@
 import { z } from 'zod';
 
-import { clamp, pop } from '../../drawing/support/motion.ts';
+import { apart } from '../../drawing/support/canvas.ts';
+import { clamp, pop, settle } from '../../drawing/support/motion.ts';
 import { inset, oval, rows, split } from '../../drawing/support/outline.ts';
+import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
+import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol } from './define-scene.ts';
 
 const THINKING = 3;
 
-/** The seconds left to think, as a number and a shrinking line, then a tick. */
-function countdown(stage: Stage, left: number): void {
-  const known = left <= 0;
+const RIGHT = '#2fae66';
 
-  stage.shape(oval(604, 178, 64), { fill: stage.tint(1), solid: true });
-  stage.words(
-    known ? '✓' : String(Math.ceil(Math.min(THINKING, left))),
-    { x: 604, y: 178, width: 100, height: 90 },
-    {
-      size: 72,
-      align: 'center',
-      on: stage.tint(1),
-      family: known ? 'Study Sans' : 'Study Grotesque'
-    }
+/** How long the right answer stays on screen. */
+const ANSWERED = 1.5;
+
+/** A tick, drawn from left to right as `progress` goes to 1. */
+function tick(stage: Stage, { x, y }: Point, size: number, progress: number): void {
+  stage.line(
+    [
+      { x: x - size * 0.24, y: y + size * 0.02 },
+      { x: x - size * 0.06, y: y + size * 0.2 },
+      { x: x + size * 0.26, y: y - size * 0.18 }
+    ],
+    progress,
+    stage.on(RIGHT),
+    size * 0.11
   );
+}
 
-  if (known || left >= THINKING) return;
+/** The time left to think, as a number and a line that shrinks towards it. */
+function countdown(stage: Stage, y: number, left: number): void {
+  const badge = { x: 624, y };
+  const end = badge.x - 66;
+  const share = clamp(left / THINKING);
+
+  if (left <= 0) {
+    stage.shape(oval(badge.x, y, 44), { fill: RIGHT, solid: true });
+    tick(stage, badge, 88, settle(-left / 0.3));
+  } else stage.badge(String(Math.ceil(share * THINKING)), badge, stage.tint(1), 88);
 
   stage.line(
     [
-      { x: 52, y: 1062 },
-      { x: 52 + (616 * left) / THINKING, y: 1062 }
+      { x: end, y },
+      { x: end - (end - 62) * (left > 0 ? share : settle(-left / 0.4)), y }
     ],
     1,
-    stage.ground.accent,
-    12
+    left > 0 ? stage.ground.accent : RIGHT,
+    16
   );
+}
+
+interface Answer {
+  readonly letter: string;
+  readonly text: string;
+  readonly fill: string;
+}
+
+/** An answer to choose from: its letter and its text on a sheet. */
+function drawOption(stage: Stage, box: Box, { letter, text, fill }: Answer): void {
+  const [side, rest] = split(box, 0.17, 8, 'across');
+
+  stage.surface(box, stage.style.sheet);
+  stage.badge(letter, side, fill, 76);
+  stage.words(text, inset(rest, 14, 8), { size: 56, align: 'left', on: stage.style.sheet });
+}
+
+/** The same answer once it is known: the right one stands out, the others step back. */
+function drawOutcome(
+  stage: Stage,
+  box: Box,
+  { text, right, since }: { text: string; right: boolean; since: number }
+): void {
+  const [side, rest] = split(box, 0.17, 8, 'across');
+
+  apart(stage.canvas, () => {
+    if (right) {
+      stage.zoom(box, 1 + 0.04 * pop(since / 0.4));
+      stage.surface(box, RIGHT, true);
+      tick(stage, side, 104, settle(since / 0.3));
+    } else stage.canvas.globalAlpha *= 0.72;
+
+    stage.words(text, inset(rest, 14, 8), {
+      size: 56,
+      align: 'left',
+      ...(right && { on: RIGHT })
+    });
+  });
+}
+
+/** Rows for the answers at the bottom of the scene. The fewer there are, the taller each one is. */
+function optionPlaces(count: number): Box[] {
+  const [gap, each] = [18, 200 - 20 * count];
+  const height = each * count + gap * (count - 1);
+
+  return rows({ ...AREA, y: AREA.y + (AREA.height - height) / 2, height }, count, gap);
 }
 
 export const endings = {
   quick_quiz: defineScene({
     use: 'to check what the viewer remembers, leaving a moment to answer.',
-    pause: THINKING + 1.5,
+    pause: THINKING + ANSWERED,
     fields: {
-      question: shown(90, 'The question.'),
-      options: z.array(shown(36, 'A possible answer.')).min(2).max(4),
+      question: shown(80, 'The question.'),
+      options: z.array(shown(24, 'A possible answer.')).min(2).max(4).describe('The answers.'),
       answer: z.number().int().min(1).max(4).describe('Which option is right, counted from 1.')
     },
+    check: {
+      rule: 'The answer is the number of one of the options.',
+      breaks: ({ options, answer }) => (answer > options.length ? ['answer'] : undefined)
+    },
     draw(stage: Stage, { question, options, answer }) {
-      const [head, body] = split(AREA, 0.36, 30);
-      const places = rows(body, options.length, 20, 150);
+      const places = optionPlaces(options.length);
       const { time, duration } = stage.moment;
-      const revealed = duration - 1.5;
-      const known = time >= revealed;
+      const left = duration - ANSWERED - time;
+      const top = places[0]!.y - places[0]!.height / 2;
+      const head = AREA.y - AREA.height / 2;
+      const height = top - 136 - head;
 
-      stage.display(question, { ...head, width: 480, x: 292 }, { size: 86, align: 'left' });
-      countdown(stage, revealed - time);
+      stage.display(question, { ...AREA, y: head + height / 2, height });
+      countdown(stage, top - 70, left);
 
-      for (const [index, option] of options.entries()) {
-        const right = known && index + 1 === answer;
+      for (const [index, text] of options.entries()) {
         const box = places[index]!;
 
-        stage.canvas.save();
-        stage.canvas.globalAlpha *= known && !right ? 0.35 : clamp((time - 0.15 * index) * 5 + 0.2);
+        if (left <= 0) {
+          drawOutcome(stage, box, { text, right: index + 1 === answer, since: -left });
+          continue;
+        }
 
-        if (right) stage.zoom(box, 1 + 0.05 * pop((time - revealed) / 0.4));
-
-        stage.card(option, box, {
-          size: 52,
-          align: 'left',
-          fill: right ? '#2fae66' : stage.style.sheet
+        apart(stage.canvas, () => {
+          stage.canvas.globalAlpha *= clamp((time - 0.15 * index) * 5 + 0.2);
+          drawOption(stage, box, { letter: 'ABCD'[index]!, text, fill: stage.tint(index) });
         });
-        stage.canvas.restore();
       }
     }
   }),
@@ -81,28 +144,32 @@ export const endings = {
     fields: {
       phrase: shown(40, 'The acronym or phrase.'),
       letters: spokenList(
-        { letter: shown(3, 'The letter.'), stands_for: shown(36, 'What it stands for.') },
+        { letter: shown(3, 'The letter.'), stands_for: shown(22, 'What it stands for.') },
         'What each letter stands for.'
       )
     },
-    list: { field: 'letters', most: 7 },
+    list: {
+      field: 'letters',
+      most: 7,
+      read: ({ letter, stands_for }) => [letter, stands_for]
+    },
     draw(stage: Stage, { phrase, letters }) {
-      const places = rows(stage.title(phrase, 190), letters.length, 12, 140);
+      const places = rows(stage.title(phrase, 190), letters.length, 14, 210);
 
       for (const [index, { letter, stands_for }] of letters.entries()) {
         const box = places[index]!;
-        const [side, rest] = split(box, 0.2, 24, 'across');
+        const [side, rest] = split(box, 0.22, 26, 'across');
         const fill = stage.tint(index);
 
         stage.reveal(index, letters.length, box, () => {
           stage.surface(side, fill, true);
-          stage.words(letter, inset(side, 10, 4), {
+          stage.words(letter, inset(side, 8, 4), {
             family: stage.style.display.family,
-            size: 84,
+            size: 120,
             align: 'center',
             on: fill
           });
-          stage.words(stands_for, rest, { size: 48, align: 'left' });
+          stage.words(stands_for, rest, { size: 72, align: 'left' });
         });
       }
     }
@@ -110,18 +177,23 @@ export const endings = {
 
   takeaway: defineScene({
     use: 'to end on the one thing to remember.',
-    fields: { takeaway: shown(80, 'The thing to remember, in one sentence.'), symbol },
+    fields: { takeaway: shown(70, 'The thing to remember, in one sentence.'), symbol },
     draw(stage: Stage, { takeaway, symbol: drawing }) {
       const { time } = stage.moment;
-      const at = { x: 360, y: 285, size: 330 };
+      const disc = { x: 360, y: 290, size: 380 };
+      const drawn = drawing !== undefined && findSymbol(drawing) !== undefined;
+      const fill = stage.tint(1);
 
-      stage.canvas.save();
-      stage.zoom(at, 0.8 + 0.2 * pop(time / 0.6), -4);
+      if (drawn)
+        apart(stage.canvas, () => {
+          stage.zoom(disc, 0.7 + 0.3 * pop(time / 0.6), -4);
+          stage.shape(oval(disc.x, disc.y, disc.size / 2), { fill, solid: true });
+          stage.symbol(drawing, { ...disc, size: 250 }, { line: stage.on(fill) });
+        });
 
-      const drawn = stage.symbol(drawing, at, { shade: stage.tint(1) });
-
-      stage.canvas.restore();
-      stage.display(takeaway, drawn ? { ...AREA, y: 760, height: 540 } : AREA, { sits: 'middle' });
+      stage.display(takeaway, drawn ? { ...AREA, y: 785, height: 530 } : AREA, {
+        align: 'center'
+      });
     }
   })
 };

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { shortStyles } from '../entities/short-style.entity.ts';
 import type { ShortsGuide } from '../entities/shorts-guide.entity.ts';
-import { scenePresets } from '../scenes/support/scenes.ts';
+import { scenePresets, useOf } from '../scenes/support/scenes.ts';
 import { sequences } from '../scenes/support/sequences.ts';
 import { shortsSkills } from '../skills/support/shorts-skills.ts';
 
@@ -15,12 +15,15 @@ export function shortsGuide(): ShortsGuide {
       use,
       steps: steps.map(({ purpose, scenes }) => ({ purpose, scenes: [...scenes] }))
     })),
-    scenes: Object.entries(scenePresets).map(([scene, { use, fields }]) => {
-      const { properties = {}, required = [] } = z.toJSONSchema(z.object(fields as z.ZodRawShape), {
-        io: 'input'
-      });
+    scenes: Object.entries(scenePresets).map(([scene, preset]) => {
+      const { properties = {}, required = [] } = z.toJSONSchema(
+        z.object(preset.fields as z.ZodRawShape),
+        {
+          io: 'input'
+        }
+      );
 
-      return { scene, use, fields: properties, required };
+      return { scene, use: useOf(preset), fields: properties, required };
     }),
     skills: [...shortsSkills]
   };

@@ -123,7 +123,7 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   expect((await videoFile(video)).checksum).toBe(file.checksum);
   const { items } = await rpc.client.shorts.list({ limit: 10 });
 
-  expect(items).toMatchObject([{ title: planned.title, voiced: true, seen: true }]);
+  expect(items).toMatchObject([{ title: planned.title, voiced: true }]);
 });
 
 test('Silent Italian shorts split a long list, ask a question and can be deleted', async ({
@@ -164,9 +164,15 @@ test('Silent Italian shorts split a long list, ask a question and can be deleted
 
   await expect(feed).toBeVisible();
   await expect
-    .poll(async () => (await made()).every(({ status }) => status === 'ready'), { timeout: 60_000 })
-    .toBe(true);
+    .poll(async () => (await made()).some(({ status }) => status === 'rendering'), {
+      timeout: 60_000
+    })
+    .toBe(false);
   const shorts = await made();
+
+  expect(shorts.map(({ status, errorKind }) => ({ status, errorKind }))).toEqual(
+    shorts.map(() => ({ status: 'ready', errorKind: null }))
+  );
 
   expect(shorts.filter(({ title }) => title === 'Verbi').map(({ part }) => part)).toEqual(
     Array.from({ length: shorts.length - 1 }, (_, index) => index + 1)

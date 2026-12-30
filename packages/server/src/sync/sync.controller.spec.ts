@@ -8,6 +8,7 @@ import { STUDY_ENVIRONMENT } from '#core/config';
 import { DatabaseService } from '#core/database';
 import { withSnapshot } from '#core/database/bun';
 import type { Fetch } from '#core/http';
+import { settleShortVideos } from '#test/shorts';
 
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
 import { providerFailed } from './errors.ts';
@@ -611,4 +612,22 @@ test('a revoked grant asks for the account to be connected again', async () => {
   await connect(app);
   expect(await fakeStatus(app)).toMatchObject({ connected: true, reconnectRequired: false });
   expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'pushed' });
+});
+
+test('shorts stay on their device, so making one leaves nothing to sync', async () => {
+  freshRemote();
+  await using app = await syncApp();
+
+  await connect(app);
+  await app.client.projects.create({ name: 'Mountains' });
+  expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'pushed' });
+
+  await app.client.shorts.compose({
+    title: 'Glaciers carve valleys',
+    style: 'bold',
+    scenes: [{ scene: 'takeaway', say: 'Ice moves.', takeaway: 'Slow and strong' }]
+  });
+  await settleShortVideos(app);
+
+  expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'nothing' });
 });

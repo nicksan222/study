@@ -51,7 +51,13 @@ export function schemaIdentity(reader: SnapshotReader): string {
   return hash.digest('hex');
 }
 
-/** Stable logical fingerprint, independent of journal state and header counters. */
+/** The videos of shorts are drawn from the rows beside them, and are far too large to hash. */
+const reproducible: ReadonlySet<unknown> = new Set(['short_videos']);
+
+/**
+ * Stable logical fingerprint, independent of journal state, header counters and what the library
+ * can make again.
+ */
 export function contentIdentity(reader: SnapshotReader): string {
   const hash = reader.sha256();
 
@@ -61,6 +67,8 @@ export function contentIdentity(reader: SnapshotReader): string {
     "SELECT name FROM sqlite_schema WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') ORDER BY name"
   )) {
     if (typeof name !== 'string') throw new TypeError('Invalid SQLite table name');
+
+    if (reproducible.has(name)) continue;
 
     hash.update(name);
     // Identifiers originate in the already-supported schema, never an operation input.

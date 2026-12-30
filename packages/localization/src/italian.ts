@@ -139,7 +139,7 @@ export const italian = Object.freeze({
   SyncLastSynced: 'Ultima sincronizzazione: {time}',
   SyncPushed: 'Libreria caricata.',
   SyncPulled:
-    'È stata scaricata una libreria più recente. Riavvia Study per usarla, poi collega di nuovo account come ChatGPT.',
+    'È stata scaricata una libreria più recente. Riavvia Study per usarla, poi collega di nuovo account come ChatGPT. Gli short non vengono sincronizzati: quelli su questo dispositivo saranno rimossi al riavvio.',
   SyncNothing: 'Già aggiornata.',
   SyncConflict:
     'Questa libreria e la copia nel cloud sono cambiate entrambe dall’ultima corrispondenza. Non è stato trasferito nulla.',
@@ -161,7 +161,7 @@ export const italian = Object.freeze({
   SyncUseCloud: 'Usa la copia nel cloud',
   SyncUseCloudTitle: 'Sostituire questa libreria con la copia nel cloud?',
   SyncUseCloudWarning:
-    'Le modifiche fatte su questo dispositivo dall’ultima sincronizzazione vengono sostituite al riavvio di Study. La libreria sostituita resta come copia di recupero in Dati e backup finché non la elimini. Gli account collegati su questo dispositivo, come ChatGPT, vengono disconnessi e vanno collegati di nuovo.',
+    'Le modifiche fatte su questo dispositivo dall’ultima sincronizzazione vengono sostituite al riavvio di Study e tutti gli short su questo dispositivo vengono rimossi. La libreria sostituita resta come copia di recupero in Dati e backup finché non la elimini. Gli account collegati su questo dispositivo, come ChatGPT, vengono disconnessi e vanno collegati di nuovo.',
   SyncKeepLocal: 'Mantieni questa libreria',
   SyncKeepLocalTitle: 'Sostituire la copia nel cloud con questa libreria?',
   SyncKeepLocalWarning:
@@ -932,9 +932,9 @@ export const italian = Object.freeze({
     'Il risultato non è ancora confermato. Aggiorna per controllare i backup e lo stato del ripristino prima di continuare.',
   DataAcknowledge: 'Ho verificato il risultato',
   DataRestoreWarning:
-    'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Sono necessari riavvio e accesso. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Questa schermata non riavvia l’app.',
+    'Il ripristino sostituisce tutti i contenuti dell’app e rimuove tutti gli short su questo dispositivo, che i backup non contengono. Le credenziali sono escluse e il lavoro in background viene conservato. Sono necessari riavvio e accesso. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Questa schermata non riavvia l’app.',
   DataRestoreReloadWarning:
-    'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
+    'Il ripristino sostituisce tutti i contenuti dell’app e rimuove tutti gli short su questo dispositivo, che i backup non contengono. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
   DataBlocked:
     'Il ripristino è bloccato dalle attuali barriere di eliminazione o cronologia. Questa schermata non può aggirarle.',
   DataRecoveryBlocked: 'Elimina la copia di recupero prima di ripristinare un altro backup.',
@@ -2111,6 +2111,7 @@ export const italian = Object.freeze({
   PracticeRateCard: 'Valuta la flashcard',
   // Shorts
   ShortsChapter: 'Parte {part} di {parts}: {title}',
+  ShortsWrongEntry: 'Sbagliato: {entry}',
   Shorts: 'Short',
   ShortsHelp: 'Video verticali per studiare scorrendo',
   ShortsOpen: 'Guarda i tuoi short',
@@ -2158,10 +2159,13 @@ export const italian = Object.freeze({
   ShortsDrawingBody: 'Potrai guardarlo qui appena sarà pronto. Intanto puoi continuare a scorrere.',
   ShortsDrawingFailed: 'Impossibile disegnare questo short',
   ShortsDrawAgain: 'Ridisegna',
+  ShortsRedrawing: 'Nuovo disegno in corso. Intanto puoi guardare il video precedente.',
+  ShortsRedrawFailed: 'Il nuovo disegno non è riuscito: questo è ancora il video precedente.',
+  ShortsOlderError: 'Impossibile caricare gli short meno recenti',
   ShortsVideoError: 'Impossibile caricare questo video',
   ShortsQuestion: 'Domanda veloce',
   ShortsQuestionRight: 'Esatto.',
-  ShortsQuestionWrong: 'Non è questa. La risposta giusta è evidenziata.',
+  ShortsQuestionWrong: 'Non è questa. La risposta è “{answer}”.',
   ShortsAbout: 'Informazioni sullo short',
   ShortsSpoken: 'Cosa dice',
   ShortsSources: 'Creato da',

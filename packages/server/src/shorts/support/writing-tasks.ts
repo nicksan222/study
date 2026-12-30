@@ -1,39 +1,51 @@
 import type { ShortRequest } from '../entities/short.entity.ts';
 import { sequences } from '../scenes/support/sequences.ts';
+import { numbersOf } from './short-picture.ts';
 import type { ShortPicture } from './short-picture.ts';
-import type { ShortTopic } from './short-writing.ts';
+import type { RejectedScript, ShortTopic } from './short-writing.ts';
 
-/** The part of a request its writers are told about. */
-type Asked = Pick<ShortRequest, 'topic' | 'sequence'>;
-
-function described(pictures: readonly ShortPicture[], numbers?: readonly number[]) {
-  return pictures
-    .map(({ description }, index) => ({ number: index + 1, description }))
-    .filter(({ number }) => !numbers || numbers.includes(number));
+/** What every writer of a request reads first, before the material and its own task. */
+export function requestTask({ topic }: Pick<ShortRequest, 'topic'>): string {
+  return JSON.stringify({ request: topic });
 }
 
-/** What the planner is asked, before the material that follows it. */
-export function planTask(request: Asked, pictures: readonly ShortPicture[]): string {
+/** Pictures by number; `shown` tells a writer which ones it knows only by their description. */
+function described(
+  numbers: readonly number[],
+  pictures: readonly ShortPicture[],
+  shown: readonly number[]
+) {
+  return numbers.map((number) => ({
+    number,
+    description: pictures[number - 1]?.description,
+    ...(shown.includes(number) ? {} : { shown: false })
+  }));
+}
+
+/** What the planner is asked. */
+export function planTask(
+  { sequence }: Pick<ShortRequest, 'sequence'>,
+  pictures: readonly ShortPicture[],
+  shown: readonly number[]
+): string {
   return JSON.stringify({
-    request: request.topic,
-    ...(request.sequence ? { sequence: request.sequence } : {}),
+    ...(sequence ? { sequence } : {}),
     sequences: Object.entries(sequences).map(([name, { use }]) => ({ name, use })),
-    pictures: described(pictures)
+    pictures: described(numbersOf(pictures), pictures, shown)
   });
 }
 
-/** What a writer is asked for one short, with what was wrong with an earlier version. */
+/** What a writer is asked for one short, with its earlier version when that has to be corrected. */
 export function scriptTask(
-  request: Asked,
   { title, focus, sequence, pictures: numbers }: ShortTopic,
   pictures: readonly ShortPicture[],
-  problems: string
+  shown: readonly number[],
+  earlierVersion?: RejectedScript
 ): string {
   return JSON.stringify({
-    request: request.topic,
     short: { title, focus },
     sequence: { name: sequence, ...sequences[sequence] },
-    pictures: described(pictures, numbers),
-    ...(problems ? { problemsWithEarlierVersion: problems } : {})
+    pictures: described(numbers, pictures, shown),
+    ...(earlierVersion ? { earlierVersion } : {})
   });
 }

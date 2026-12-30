@@ -1,7 +1,7 @@
 import type { ProjectId } from '@study/server/api';
 import { ErrorState, Loading, RetryButton, ShortsFeed, StateMessage } from '@study/ui';
 import type { ShortsSlide } from '@study/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -29,28 +29,20 @@ export function ShortsScreen({ project, renderEvidence, create }: ShortsScreenPr
   const shorts = useShorts(project);
   const requests = useShortRequests(project);
   const availability = useShortsAvailability();
-  const items = shorts.data?.pages.flatMap((page) => page.items);
+  const needed = nothingMade(shorts.data) ? requests : shorts;
 
-  if (items === undefined)
-    return shorts.isError ? (
-      <ErrorState
-        title={t('ShortsLoadError')}
-        action={<RetryButton label={t('Retry')} onClick={() => void shorts.refetch()} />}
-      />
+  if (needed.data === undefined)
+    return needed.isError ? (
+      <LoadError retry={() => void needed.refetch()} />
     ) : (
       <Loading label={t('Shorts')} />
     );
 
-  if (items.length + requests.length > 0)
-    return (
-      <Feed
-        slides={feedSlides(requests, items)}
-        renderEvidence={renderEvidence}
-        loadMore={() => {
-          if (shorts.hasNextPage && !shorts.isFetchingNextPage) void shorts.fetchNextPage();
-        }}
-      />
-    );
+  const items = shorts.data?.pages.flatMap((page) => page.items) ?? [];
+  const slides = feedSlides(requests.data ?? [], items);
+
+  if (slides.length > 0)
+    return <Feed slides={slides} renderEvidence={renderEvidence} older={shorts} />;
 
   if (availability.data?.available === false)
     return (
@@ -75,28 +67,46 @@ export function ShortsScreen({ project, renderEvidence, create }: ShortsScreenPr
   );
 }
 
-type FeedProps = {
+/** Finished shorts can be watched whatever became of the requests; without any, those matter. */
+const nothingMade = (shorts: ReturnType<typeof useShorts>['data']) =>
+  shorts?.pages[0]?.items.length === 0;
+
+function LoadError({ retry }: { retry: () => void }) {
+  const { t } = useI18n();
+
+  return (
+    <ErrorState
+      title={t('ShortsLoadError')}
+      action={<RetryButton label={t('Retry')} onClick={retry} />}
+    />
+  );
+}
+
+type FeedProps = Readonly<{
   slides: readonly ShortsFeedSlide[];
   renderEvidence: RenderEvidence;
-  loadMore: () => void;
-};
+  older: OlderShorts;
+}>;
 
-function Feed({ slides, renderEvidence, loadMore }: FeedProps) {
+type OlderShorts = Pick<
+  ReturnType<typeof useShorts>,
+  'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'fetchNextPage'
+>;
+
+function Feed({ slides: loaded, renderEvidence, older }: FeedProps) {
   const { t } = useI18n();
-  const [chosen, setChosen] = useState<string>();
   const [muted, setMuted] = useState(false);
-  const position = Math.max(
-    0,
-    slides.findIndex((slide) => slide.id === chosen)
-  );
-  const nearEnd = position >= slides.length - SLIDES_LEFT_BEFORE_LOADING;
+  const [covered, setCovered] = useState<string>();
+  const slides = older.isFetchNextPageError
+    ? [...loaded, unloadedSlide(() => void older.fetchNextPage())]
+    : loaded;
+  const { position, show } = useShownSlide(slides);
 
-  useEffect(() => {
-    if (nearEnd) loadMore();
-  }, [nearEnd, loadMore]);
+  useOlderShorts(older, slides.length - position <= SLIDES_LEFT_BEFORE_LOADING, slides.length);
 
   const viewOf = (index: number): StageView => ({
     distance: index - position,
+    paused: covered === slides[position]?.id,
     muted,
     onMutedChange: setMuted
   });
@@ -105,20 +115,61 @@ function Feed({ slides, renderEvidence, loadMore }: FeedProps) {
     <ShortsFeed
       label={t('Shorts')}
       active={slides[position]?.id}
-      onActiveChange={setChosen}
+      onActiveChange={show}
       labels={{ previous: t('ShortsPrevious'), next: t('ShortsNext') }}
       slides={slides.map((slide, index): ShortsSlide => ({
         id: slide.id,
         label: slideLabel(slide, t),
         stage: <SlideStage slide={slide} view={viewOf(index)} />,
         details:
-          slide.kind === 'request' ? undefined : (
-            <ShortSummary short={slide.short} renderEvidence={renderEvidence} />
-          )
+          'short' in slide ? (
+            <ShortSummary
+              short={slide.short}
+              renderEvidence={renderEvidence}
+              onCoveredChange={(open) => setCovered(open ? slide.id : undefined)}
+            />
+          ) : undefined
       }))}
     />
   );
 }
+
+/**
+ * The slide on screen, followed by id as others come and go around it. When it goes itself, the
+ * one that took its place is shown.
+ */
+function useShownSlide(slides: readonly ShortsFeedSlide[]) {
+  const [shown, setShown] = useState({ id: slides[0]?.id, position: 0 });
+  const found = slides.findIndex((slide) => slide.id === shown.id);
+  const position = found === -1 ? Math.min(shown.position, slides.length - 1) : found;
+  const id = slides[position]?.id;
+
+  if (id !== shown.id || position !== shown.position) setShown({ id, position });
+
+  return {
+    position,
+    show: (next: string) =>
+      setShown({ id: next, position: slides.findIndex((slide) => slide.id === next) })
+  };
+}
+
+/** Loads older shorts before the last slide is reached. A page that failed waits for its retry. */
+function useOlderShorts(older: OlderShorts, nearEnd: boolean, slideCount: number) {
+  const wanted = nearEnd && older.hasNextPage && !older.isFetchNextPageError;
+  const load = useEffectEvent(() => {
+    if (!older.isFetchingNextPage) void older.fetchNextPage();
+  });
+
+  useEffect(() => {
+    if (wanted) load();
+  }, [wanted, slideCount]);
+}
+
+const unloadedSlide = (retry: () => void): ShortsFeedSlide => ({
+  kind: 'unloaded',
+  id: 'unloaded',
+  retry
+});
 
 function slideLabel(slide: ShortsFeedSlide, t: ReturnType<typeof useI18n>['t']) {
   switch (slide.kind) {
@@ -128,5 +179,7 @@ function slideLabel(slide: ShortsFeedSlide, t: ReturnType<typeof useI18n>['t']) 
       return t('ShortsQuestion');
     case 'short':
       return slide.short.title;
+    case 'unloaded':
+      return t('ShortsOlderError');
   }
 }

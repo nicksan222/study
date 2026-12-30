@@ -86,6 +86,14 @@ export class WorkflowRetirementService {
     if (ids.length) await this.runs.erase(tx, ids);
   }
 
+  /**
+   * Removes the events of `eventTypes` and the runs these started with all they wrote down. It is
+   * for a copy of the library, where none of them runs. Retirements stay: they only hold ids.
+   */
+  async forget(tx: Transaction, eventTypes: readonly WorkflowEventType[]): Promise<void> {
+    await this.runs.forget(tx, eventTypesSchema.parse(eventTypes));
+  }
+
   /** Like `scrub`, limited to the learner text carried by correction requests. */
   async scrubCorrectionInputs(tx: Transaction, correlationIds: readonly string[]): Promise<void> {
     const ids = correlationsSchema.parse(correlationIds);

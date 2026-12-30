@@ -1,3 +1,4 @@
+import type { ShortLanguage } from '../../entities/short.entity.ts';
 import { apart, clearer } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
 import { coversWithFill, techniques } from './ink.ts';
@@ -42,6 +43,8 @@ export interface Placed {
 export type WordOptions = Partial<Lettering> & {
   /** The filled shape the words are on, which decides their colour. */
   readonly on?: string | undefined;
+  /** What words that still change will end up as. It sets their size, so they do not jump. */
+  readonly settles?: string | undefined;
 };
 
 /** The part of the frame scenes draw in: clear of the captions and of the edges phones cut off. */
@@ -61,7 +64,9 @@ export class Stage {
     readonly canvas: Canvas2D,
     readonly style: Style,
     readonly moment: Moment,
-    private readonly pictures: readonly Picture[] = []
+    /** What numbers are written for. */
+    readonly language: ShortLanguage,
+    private readonly pictures: readonly (Picture | undefined)[] = []
   ) {
     this.ground = style.grounds[moment.index % style.grounds.length]!;
   }
@@ -227,7 +232,7 @@ export class Stage {
   }
 
   /** Words that shrink until they fit their box. */
-  words(text: string, box: Box, { on, ...options }: WordOptions = {}) {
+  words(text: string, box: Box, { on, settles, ...options }: WordOptions = {}) {
     const { family, scale } = this.style.body;
     const lettering = {
       colour: on ? this.on(on) : this.ground.ink,
@@ -235,7 +240,8 @@ export class Stage {
       family: options.family ?? family,
       size: (options.size ?? 54) * (options.family ? 1 : scale)
     };
-    const set = setText(this.canvas, text, box, lettering);
+    const { size } = settles ? setText(this.canvas, settles, box, lettering) : lettering;
+    const set = setText(this.canvas, text, box, { ...lettering, size });
 
     this.place({
       kind: 'words',

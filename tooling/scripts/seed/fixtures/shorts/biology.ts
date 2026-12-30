@@ -7,7 +7,6 @@ export const sodiumPump: ShortFixture = {
   sequence: 'explain_concept',
   language: 'english',
   daysAgo: 6,
-  seen: true,
   scripts: [
     {
       title: 'The pump that never rests',

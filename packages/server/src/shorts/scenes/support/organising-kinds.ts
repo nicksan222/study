@@ -1,0 +1,240 @@
+import { z } from 'zod';
+
+import { columns, inset, oval, rows, split } from '../../drawing/support/outline.ts';
+import type { Box, Point } from '../../drawing/support/outline.ts';
+import type { Stage } from '../../drawing/support/stage.ts';
+import { shown } from '../../support/shown-text.shared.ts';
+import { defineScene, spokenList, title } from './define-scene.ts';
+import { arranged, body, heading, matching, widthOf } from './matching-words.ts';
+
+/** How far the tab of a folder goes on behind its front, so no gap shows at rounded corners. */
+const TUCK = 14;
+
+export const groups = defineScene({
+  use: 'to sort things into kinds.',
+  fields: {
+    title,
+    groups: spokenList(
+      {
+        name: shown(18, 'The kind.'),
+        members: z
+          .array(shown(18, 'Something of that kind.'))
+          .min(1)
+          .max(3)
+          .describe('What belongs to it.')
+      },
+      'The kinds.'
+    )
+  },
+  list: {
+    field: 'groups',
+    most: 3,
+    read: ({ name, members }) => [name, ...members]
+  },
+  draw(stage: Stage, { title: name, groups: kinds }) {
+    // Every group is a folder: its name on the tab, what belongs to it on the front.
+    const folders = rows(stage.title(name, 130), kinds.length, 18, 340).map((place, index) => {
+      const [tab, front] = split(place, 0.28);
+
+      return {
+        tab,
+        front,
+        members: arranged(stage, kinds[index]!.members, inset(front, 20, TUCK), body(stage, 86))
+      };
+    });
+    const names = matching(
+      stage,
+      kinds.map((kind, index) => [kind.name, inset(folders[index]!.tab, 18, 4)]),
+      heading(stage, 80)
+    );
+    const type = matching(
+      stage,
+      folders.flatMap(({ members }) => members),
+      body(stage, 86)
+    );
+
+    for (const [index, kind] of kinds.entries()) {
+      const { tab, front, members } = folders[index]!;
+      const fill = stage.tint(stage.moment.first + index);
+      const width = widthOf(stage, [kind.name, inset(tab, 18, 4)], names) + 40;
+      const label = { ...tab, x: tab.x - (tab.width - width) / 2, width };
+
+      stage.reveal(index, kinds.length, front, () => {
+        stage.surface({ ...label, y: label.y + TUCK / 2, height: label.height + TUCK }, fill, true);
+        stage.surface(front, stage.style.sheet, true);
+        stage.words(kind.name, inset(label, 18, 4), { ...names, on: fill });
+
+        for (const [member, cell] of members)
+          stage.words(member, cell, { ...type, align: 'center', on: stage.style.sheet });
+      });
+    }
+  }
+});
+
+/** Where the trunk of a tree runs down the frame. */
+const TRUNK = 78;
+
+const rightOf = ({ x, y, width }: Box): Point => ({ x: x + width / 2, y });
+
+const leftOf = ({ x, y, width }: Box): Point => ({ x: x - width / 2, y });
+
+interface Branch {
+  readonly name: string;
+  readonly children: readonly string[];
+}
+
+/** The places of the branches when each name gets that share of the width, and their lettering. */
+function grownAt(stage: Stage, branches: readonly Branch[], room: Box, share: number) {
+  const places = rows(room, branches.length, 16, 300).map((place, index) => {
+    const { children } = branches[index]!;
+    const [side, rest] = split(place, children.length ? share : 1, 40, 'across');
+
+    return {
+      place,
+      label: { ...side, height: Math.min(190, side.height) },
+      leaves: rows(rest, children.length, 6, 130).map(
+        (leaf, child) => [children[child]!, leaf] as const
+      )
+    };
+  });
+  const names = matching(
+    stage,
+    branches.map(({ name }, index) => [name, inset(places[index]!.label, 16, 10)]),
+    body(stage, 80)
+  );
+  const type = matching(
+    stage,
+    places.flatMap(({ leaves }) => leaves),
+    // What a kind divides into never looks more important than the kind.
+    { ...names, size: Math.max(names.size, body(stage, 58).size) }
+  );
+
+  return { places, names, type };
+}
+
+/** Shares the width between names and what they divide into so that both are easy to read. */
+function grown(stage: Stage, branches: readonly Branch[], room: Box) {
+  const smallest = ({ names, type }: ReturnType<typeof grownAt>) => Math.min(names.size, type.size);
+
+  return [0.42, 0.48, 0.54]
+    .map((share) => grownAt(stage, branches, room, share))
+    .reduce((best, next) => (smallest(next) > smallest(best) ? next : best));
+}
+
+export const tree = defineScene({
+  use: 'to show how one thing divides into kinds, and those into others.',
+  fields: {
+    root: shown(28, 'What is divided.'),
+    branches: spokenList(
+      {
+        name: shown(18, 'A kind.'),
+        children: z
+          .array(shown(18, 'What that kind divides into.'))
+          .max(3)
+          .describe('Its own kinds, or none.')
+      },
+      'The kinds.'
+    )
+  },
+  list: {
+    field: 'branches',
+    most: 3,
+    read: ({ name, children }) => [name, ...children]
+  },
+  draw(stage: Stage, { root, branches }) {
+    const head = { x: 360, y: 180, width: 616, height: 160 };
+    const room = { x: 385, y: 673, width: 566, height: 754 };
+    const { places, names, type } = grown(stage, branches, room);
+
+    for (const [index, { name }] of branches.entries()) {
+      const { place, label, leaves } = places[index]!;
+      const fill = stage.tint(stage.moment.first + index + 1);
+
+      stage.line(
+        [
+          { x: TRUNK, y: index ? places[index - 1]!.label.y : head.y },
+          { x: TRUNK, y: label.y },
+          leftOf(label)
+        ],
+        stage.progress(index, branches.length, 0.5),
+        stage.ground.ink,
+        8
+      );
+      stage.reveal(index, branches.length, place, () => {
+        for (const [child, leaf] of leaves) {
+          twig(stage, rightOf(label), leftOf(leaf));
+          stage.words(child, leaf, { ...type, align: 'left' });
+        }
+
+        stage.surface(label, fill, true);
+        stage.words(name, inset(label, 16, 10), { ...names, on: fill });
+      });
+    }
+
+    stage.surface(head, stage.tint(0), true);
+    stage.display(root, inset(head, 24, 12), { size: 100, align: 'center', on: stage.tint(0) });
+  }
+});
+
+/** The line from a kind to one of the things it divides into. */
+function twig(stage: Stage, from: Point, to: Point): void {
+  const end = { x: to.x - 16, y: to.y };
+
+  stage.line([from, end], 1, stage.ground.ink, 5);
+  stage.shape(oval(end.x, end.y, 6), { fill: stage.ground.ink, solid: true });
+}
+
+export const matrix = defineScene({
+  use: 'to cross two questions with two answers each, giving four cases.',
+  fields: {
+    columns: z
+      .array(shown(18, 'A column heading.'))
+      .length(2)
+      .describe('The answers to the first question.'),
+    rows: z
+      .array(shown(18, 'A row heading.'))
+      .length(2)
+      .describe('The answers to the second question.'),
+    cells: z.array(shown(40, 'What that case is.')).length(4).describe('The cases, row by row.')
+  },
+  draw(stage: Stage, { columns: across, rows: down, cells }) {
+    const tops = columns({ x: 360, y: 157, width: 616, height: 114 }, 2, 20);
+    const bands = rows({ x: 360, y: 635, width: 616, height: 830 }, 2, 26).map((band) =>
+      split(band, 0.21, 12)
+    );
+    const boxes = bands.flatMap(([, cases]) => columns(cases, 2, 16));
+    const labels = matching(
+      stage,
+      [
+        ...across.map((name, index) => [name, inset(tops[index]!, 6, 0)] as const),
+        ...down.map((name, index) => [name, inset(bands[index]![0], 14, 5)] as const)
+      ],
+      heading(stage, 72)
+    );
+    const type = matching(
+      stage,
+      cells.map((cell, index) => [cell, inset(boxes[index]!, 14)]),
+      body(stage, 84)
+    );
+
+    for (const [index, name] of across.entries())
+      stage.words(name, inset(tops[index]!, 6, 0), labels);
+
+    for (const [index, name] of down.entries()) {
+      const [strip] = bands[index]!;
+
+      stage.surface(strip, stage.style.sheet, true);
+      stage.words(name, inset(strip, 14, 5), { ...labels, on: stage.style.sheet });
+    }
+
+    for (const [index, cell] of cells.entries()) {
+      const box = boxes[index]!;
+      const fill = stage.tint(index);
+
+      stage.reveal(index, cells.length, box, () => {
+        stage.surface(box, fill);
+        stage.words(cell, inset(box, 14), { ...type, on: fill });
+      });
+    }
+  }
+});

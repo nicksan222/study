@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 
 import type { WorkflowEventType } from '#api/events';
 import { executionEventCorrelationId, executionEventType } from '#core/database';
@@ -9,6 +9,7 @@ import {
   workflow_agent_runs,
   workflow_instances,
   workflow_journal,
+  workflowReceipts,
   workflow_retired_correlations,
   workflow_retired_executions
 } from '#schema';
@@ -97,6 +98,30 @@ export class WorkflowRetirementRepository {
         .where(inArray(workflow_retired_executions.correlation_id, [...correlationIds]))
         .all()
     ).map((row) => row.id);
+  }
+
+  /** Deletes the events of `eventTypes`, the runs they started, scrubbed or not, and all receipts. */
+  async forget(tx: Transaction, eventTypes: readonly WorkflowEventType[]): Promise<void> {
+    const types = [...eventTypes];
+    const events = tx
+      .select({ id: workflowEvents.eventId })
+      .from(workflowEvents)
+      .where(inArray(workflowEvents.type, types));
+    const retired = tx
+      .select({ id: workflow_retired_correlations.correlation_id })
+      .from(workflow_retired_correlations)
+      .where(inArray(workflow_retired_correlations.event_type, types));
+    const retiredRuns = tx
+      .select({ id: workflow_retired_executions.execution_id })
+      .from(workflow_retired_executions)
+      .where(inArray(workflow_retired_executions.correlation_id, retired));
+
+    await tx
+      .delete(workflow_instances)
+      .where(or(inArray(eventTypeOf, types), inArray(workflow_instances.id, retiredRuns)))
+      .run();
+    await tx.delete(workflowReceipts).where(inArray(workflowReceipts.eventId, events)).run();
+    await tx.delete(workflowEvents).where(inArray(workflowEvents.type, types)).run();
   }
 
   /**

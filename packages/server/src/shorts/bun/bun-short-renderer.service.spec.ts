@@ -1,4 +1,4 @@
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
 import { expect, it } from 'vite-plus/test';
 
@@ -12,8 +12,8 @@ const SAMPLE_RATE = 24_000;
 const timeline = createTimeline(
   'chalkboard',
   pagesOf([
-    { scene: 'bold_claim', say: 'Look at this.', claim: 'Look at this' },
-    { scene: 'full_picture', say: 'A green square.', picture: 1, title: 'A green square' }
+    { scene: 'full_picture', say: 'A green square.', picture: 1, title: 'A green square' },
+    { scene: 'bold_claim', say: 'Look at this.', claim: 'Look at this' }
   ])
 );
 
@@ -37,6 +37,20 @@ function recipe(): ShortRecipe {
   };
 }
 
+/** How much of an encoded still is the green of the picture in it. */
+async function greenIn(still: Uint8Array): Promise<number> {
+  const { width, height } = await loadImage(still);
+  const context = createCanvas(width, height).getContext('2d');
+
+  context.drawImage(await loadImage(still), 0, 0);
+  const { data } = context.getImageData(0, 0, width, height);
+  const green = data.filter(
+    (value, at) => at % 4 === 1 && value > 200 && data[at - 1]! < 60 && data[at + 1]! < 60
+  );
+
+  return green.length / (width * height);
+}
+
 it('makes a vertical video with a voice that lasts as long as the pictures', async () => {
   const { video, poster } = await new BunShortRenderer().render(
     recipe(),
@@ -57,7 +71,7 @@ it('makes a vertical video with a voice that lasts as long as the pictures', asy
   expect(sizes).toHaveLength(frameCount(timeline));
   expect(await pictures.computeDuration()).toBeCloseTo(timeline.duration, 1);
   expect(await voice.computeDuration()).toBeCloseTo(timeline.duration, 0);
-  expect(Array.from(poster.subarray(0, 3))).toEqual([0xff, 0xd8, 0xff]);
+  expect(await greenIn(poster)).toBeGreaterThan(0.1);
 });
 
 it('says when a picture could not be read', async () => {

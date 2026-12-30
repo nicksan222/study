@@ -1,12 +1,24 @@
+import { Logger } from '@nestjs/common';
+
 import { StudyError } from '#api/errors';
 import type { ErrorKind } from '#api/errors';
 
-type Reply = { readonly output: unknown } | { readonly kind: ErrorKind; readonly message: string };
+interface Failure {
+  readonly kind: ErrorKind;
+  readonly message: string;
+}
+
+type Reply = { readonly output: unknown } | Failure;
+
+/** How much of what a crashed process wrote is kept: enough for its last error and its trace. */
+const KEPT_CHARACTERS = 4_000;
+
+const logger = new Logger('IsolatedProcess');
 
 /**
  * Runs `worker` in its own Bun process and returns its one answer. Blocking or native work there
  * never holds up the server and cannot take it down; aborting kills the process. Typed arrays
- * travel both ways as they are.
+ * travel both ways as they are. A crash is logged with whatever the process wrote about it.
  */
 export async function runIsolated<Output>(
   worker: URL,
@@ -19,11 +31,12 @@ export async function runIsolated<Output>(
   const child = Bun.spawn([process.execPath, Bun.fileURLToPath(worker)], {
     stdin: 'ignore',
     stdout: 'ignore',
-    stderr: 'ignore',
+    stderr: 'pipe',
     serialization: 'advanced',
     ipc: (reply) => answer.resolve(reply as Reply),
     onDisconnect: () => answer.resolve(undefined)
   });
+  const written = lastOf(child.stderr);
   const stop = () => {
     child.kill('SIGKILL');
     answer.resolve(undefined);
@@ -38,16 +51,47 @@ export async function runIsolated<Output>(
 
     if (cancellation.aborted) throw cancelled();
 
-    if (!reply) throw new StudyError('internal', 'An isolated process stopped without an answer');
+    if (reply && 'output' in reply) return reply.output as Output;
 
-    if ('kind' in reply) throw new StudyError(reply.kind, reply.message);
+    const { kind, message } = reply ?? (await crashOf(child, worker));
 
-    return reply.output as Output;
+    if (cancellation.aborted) throw cancelled();
+
+    if (!reply || kind === 'internal') {
+      // What it wrote ends only with the process.
+      child.kill('SIGKILL');
+      logger.error(`${message}\n${await written}`.trim());
+    }
+
+    throw new StudyError(kind, message);
   } finally {
     cancellation.removeEventListener('abort', stop);
     child.kill('SIGKILL');
     await child.exited;
   }
+}
+
+/** Tells a crash from a kill by the system, which is out of memory for now and not for good. */
+async function crashOf(child: Bun.Subprocess, worker: URL): Promise<Failure> {
+  await child.exited;
+
+  const { signalCode, exitCode } = child;
+  const name = worker.pathname.split('/').at(-1);
+
+  return {
+    kind: signalCode === 'SIGKILL' ? 'transient' : 'internal',
+    message: `${name} stopped without an answer (${signalCode ?? `exit code ${exitCode}`})`
+  };
+}
+
+/** The end of everything `stream` carries, read as it comes so the writer never waits. */
+async function lastOf(stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<string> {
+  let kept = '';
+
+  for await (const text of stream.pipeThrough(new TextDecoderStream()))
+    kept = (kept + text).slice(-KEPT_CHARACTERS);
+
+  return kept.trim();
 }
 
 /**
@@ -64,6 +108,8 @@ export function serveIsolated<Input>(
     return;
   }
 
+  // A server that was killed cannot stop its workers, and starts the same work again later.
+  process.once('disconnect', () => process.exit());
   process.once('message', (input: Input) => {
     void answer(input, work).then((reply) => process.send!(reply));
   });
@@ -74,6 +120,8 @@ async function answer<Input>(input: Input, work: (input: Input) => Promise<unkno
     return { output: await work(input) };
   } catch (cause) {
     if (cause instanceof StudyError) return { kind: cause.kind, message: cause.message };
+
+    console.error(cause);
 
     return { kind: 'internal', message: cause instanceof Error ? cause.message : String(cause) };
   }

@@ -99,9 +99,9 @@ describe('VoiceController over oRPC', () => {
     });
 
     try {
-      await expect(client.voice.remove({})).rejects.toMatchObject({ kind: 'invalid_input' });
+      await expect(client.voice.remove({})).rejects.toMatchObject({ kind: 'transient' });
       await expect(client.voice.transcribe({ samples: [0] })).rejects.toMatchObject({
-        kind: 'invalid_input'
+        kind: 'transient'
       });
     } finally {
       finish.resolve();

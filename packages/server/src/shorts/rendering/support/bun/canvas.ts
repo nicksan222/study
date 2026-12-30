@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { FRAME } from '../../../drawing/support/canvas.ts';
 import type { Canvas2D, Picture } from '../../../drawing/support/canvas.ts';
 import { shortFonts } from '../../../drawing/support/style.ts';
-import { invalidInput } from '../../../errors.ts';
+import { fontMissing } from '../../../errors.ts';
 
 // The library follows the browser's canvas, but declares types of its own.
 const contextSchema = z.custom<Canvas2D>(
@@ -17,11 +17,12 @@ const imageSchema = z.custom<CanvasImageSource>((image) => image instanceof Imag
 function prepare() {
   if (GlobalFonts.has('Study Sans')) return;
 
-  for (const [family, file] of Object.entries(shortFonts))
-    GlobalFonts.registerFromPath(
-      Bun.fileURLToPath(new URL(`../../../fonts/${file}.ttf`, import.meta.url)),
-      family
-    );
+  for (const [family, file] of Object.entries(shortFonts)) {
+    const path = Bun.fileURLToPath(new URL(`../../../fonts/${file}.ttf`, import.meta.url));
+
+    // The library only says so in its answer, and would draw in some other face.
+    if (!GlobalFonts.registerFromPath(path, family)) throw fontMissing(family);
+  }
 
   Object.assign(globalThis, { Path2D });
 }
@@ -36,9 +37,7 @@ export function openCanvas() {
 }
 
 export async function decodePicture(bytes: Uint8Array): Promise<Picture> {
-  const image = await loadImage(bytes).catch(() => {
-    throw invalidInput('One of the pictures could not be read');
-  });
+  const image = await loadImage(bytes);
 
   return {
     image: imageSchema.parse(image),

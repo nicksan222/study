@@ -1,7 +1,8 @@
 import type { ShortStyle } from '../../entities/short-style.entity.ts';
+import type { ShortLanguage } from '../../entities/short.entity.ts';
 import type { Page } from '../../scenes/support/pages.ts';
 import { drawScene, presetOf } from '../../scenes/support/scenes.ts';
-import { drawBackdrop } from './backdrop.ts';
+import { drawBackdrop, drawSurround } from './backdrop.ts';
 import { apart, FRAME } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
 import { captionLines, drawCaption } from './captions.ts';
@@ -35,6 +36,7 @@ interface TimedPage extends Page {
 /** When every scene of a short begins and what it says. */
 export interface Timeline {
   readonly style: ShortStyle;
+  readonly language: ShortLanguage;
   readonly pages: readonly TimedPage[];
   readonly duration: number;
 }
@@ -68,7 +70,8 @@ function timed(page: Page, start: number, spoken: readonly number[]): TimedPage 
 export function createTimeline(
   style: ShortStyle,
   pages: readonly Page[],
-  spoken: readonly number[] = pages.flatMap(({ lines }) => lines.map(readingTime))
+  spoken: readonly number[] = pages.flatMap(({ lines }) => lines.map(readingTime)),
+  language: ShortLanguage = 'english'
 ): Timeline {
   const placed: TimedPage[] = [];
   let start = 0;
@@ -82,7 +85,7 @@ export function createTimeline(
     line += page.lines.length;
   }
 
-  return { style, pages: placed, duration: start };
+  return { style, language, pages: placed, duration: start };
 }
 
 export const frameCount = ({ duration }: Timeline) => Math.ceil(duration * FRAMES_PER_SECOND);
@@ -95,7 +98,7 @@ export function drawFrame(
   canvas: Canvas2D,
   timeline: Timeline,
   time: number,
-  pictures: readonly Picture[] = []
+  pictures: readonly (Picture | undefined)[] = []
 ): Stage {
   const style = styles[timeline.style];
   const index = Math.max(
@@ -132,15 +135,15 @@ export function drawFrame(
 
 function stageOf(
   canvas: Canvas2D,
-  { style, pages }: Timeline,
+  { style, language, pages }: Timeline,
   index: number,
   time: number,
-  pictures: readonly Picture[]
+  pictures: readonly (Picture | undefined)[]
 ): Stage {
   const { duration, beats, opening, first, total } = pages[index]!;
   const moment = { time, duration, cues: beats.slice(opening), index, first, total };
 
-  return new Stage(canvas, styles[style], moment, pictures);
+  return new Stage(canvas, styles[style], moment, language, pictures);
 }
 
 function drawPage(stage: Stage, { scene }: Page): void {
@@ -149,5 +152,6 @@ function drawPage(stage: Stage, { scene }: Page): void {
   apart(canvas, () => {
     drawBackdrop(canvas, style, moment.index, moment.time);
     drawScene(stage, scene);
+    drawSurround(canvas, style);
   });
 }

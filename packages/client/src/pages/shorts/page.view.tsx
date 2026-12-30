@@ -11,7 +11,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 type PageViewProps = Readonly<{
   project: ProjectId | undefined;
-  /** What every short takes up, once known. */
+  /** What the shorts of all subjects take up, once known. */
   stored: Readonly<{ count: number; bytes: number }> | undefined;
   /** Whether this browser or app can make videos. */
   canMake: boolean;
@@ -23,10 +23,11 @@ export function PageView({ project, stored, canMake }: PageViewProps) {
 
   return (
     <PracticeSurface
+      project={project}
       icon={<VideoSourceIcon aria-hidden="true" />}
       title={t('Shorts')}
       kind={
-        stored && stored.count > 0
+        project === undefined && stored && stored.count > 0
           ? t('ShortsSpaceUsed', {
               shorts: count('short', stored.count),
               size: fileSize(stored.bytes, number)

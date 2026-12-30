@@ -12,7 +12,7 @@ export function ShortsSidebarEntry({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const matchRoute = useMatchRoute();
   const shorts = useShorts(project);
-  const requests = useShortRequests(project);
+  const requests = useShortRequests(project).data ?? [];
   const writing = requests.some((request) => request.status === 'writing');
   const newest = shorts.data?.pages[0]?.items[0];
 

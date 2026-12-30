@@ -74,7 +74,7 @@ describe('VoiceService', () => {
     await aborted.promise;
 
     try {
-      await expect(voice.remove()).rejects.toMatchObject({ kind: 'invalid_input' });
+      await expect(voice.remove()).rejects.toMatchObject({ kind: 'transient' });
     } finally {
       cleanup.resolve();
     }

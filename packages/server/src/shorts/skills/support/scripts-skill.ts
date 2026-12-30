@@ -3,7 +3,7 @@ import type { AgentSkill } from '#core/ai';
 export const scriptsSkill: AgentSkill = {
   name: 'Writing the script',
   description: 'How to pace a short, and how spoken lines and text on screen share the work.',
-  guide: `One short teaches one idea in 20 to 40 seconds: usually 5 to 8 scenes of about 19 spoken words each.
+  guide: `One short teaches one idea in 20 to 40 seconds: 4 to 8 scenes and about 50 to 100 spoken words in all. One line takes 20 words at most, and many need fewer. A whole list or a picture tour may run longer.
 - Write for the ear. Short sentences, everyday verbs, "you". Read each line aloud in your head; if you run out of breath, cut it in two.
 - The voice explains and the screen shows. Do not read the screen aloud word for word: the screen holds the few words worth remembering, the voice says why they matter.
 - Cut words instead of squeezing them. If a text does not fit its limit, say less.

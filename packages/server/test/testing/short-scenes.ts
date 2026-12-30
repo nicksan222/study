@@ -1,9 +1,7 @@
 import { z } from 'zod';
 
-import type { ScenePreset } from '../../src/shorts/scenes/support/define-scene.ts';
 import { scenePresets, sceneSchema } from '../../src/shorts/scenes/support/scenes.ts';
-import type { Scene, SceneName } from '../../src/shorts/scenes/support/scenes.ts';
-import { LONGEST_WORD } from '../../src/shorts/support/shown-text.shared.ts';
+import type { AnyPreset, Scene, SceneName } from '../../src/shorts/scenes/support/scenes.ts';
 
 type Examples = { [Name in SceneName]: Omit<Extract<Scene, { scene: Name }>, 'scene'> };
 
@@ -95,16 +93,6 @@ const english: Examples = {
     cause_symbol: 'thermometer',
     effect_symbol: 'rain'
   },
-  cycle: {
-    say: 'Water never stops travelling.',
-    title: 'The water cycle',
-    stages: [
-      { name: 'Evaporation' },
-      { name: 'Condensation' },
-      { name: 'Rain' },
-      { name: 'Rivers' }
-    ]
-  },
   before_after: {
     say: 'The printing press changed who could own a book.',
     event: 'The printing press',
@@ -128,6 +116,16 @@ const english: Examples = {
     why: 'More push at one end makes more flow through the same pipe',
     unfamiliar_symbol: 'lightning',
     familiar_symbol: 'pipe'
+  },
+  cycle: {
+    say: 'Water never stops travelling.',
+    title: 'The water cycle',
+    stages: [
+      { name: 'Evaporation' },
+      { name: 'Condensation' },
+      { name: 'Rain' },
+      { name: 'Rivers' }
+    ]
   },
   decision: {
     say: 'Is the noun something you can count? That decides the word.',
@@ -231,12 +229,7 @@ const english: Examples = {
   code: {
     say: 'The base case is what stops the function from calling itself for ever.',
     title: 'A function that calls itself',
-    lines: [
-      'def factorial(n):',
-      '    if n == 0:',
-      '        return 1',
-      '    return n * factorial(n - 1)'
-    ],
+    lines: ['def factorial(n):', '  if n == 0:', '    return 1', '  return n * factorial(n - 1)'],
     highlight: 2
   },
   side_by_side: {
@@ -247,6 +240,16 @@ const english: Examples = {
       { left: 'Two cells', right: 'Four cells' },
       { left: 'Identical copies', right: 'All different' },
       { left: 'Growth and repair', right: 'Eggs and sperm' }
+    ]
+  },
+  table: {
+    say: 'Three states of matter, side by side.',
+    title: 'States of matter',
+    columns: ['State', 'Shape', 'Volume'],
+    rows: [
+      { cells: ['Solid', 'Fixed', 'Fixed'] },
+      { cells: ['Liquid', 'Changes', 'Fixed'] },
+      { cells: ['Gas', 'Changes', 'Changes'] }
     ]
   },
   bars: {
@@ -285,16 +288,6 @@ const english: Examples = {
       { label: 'Day 7', value: 22 }
     ],
     note: 'Half is gone after one night'
-  },
-  table: {
-    say: 'Three states of matter, side by side.',
-    title: 'States of matter',
-    columns: ['State', 'Shape', 'Volume'],
-    rows: [
-      { cells: ['Solid', 'Fixed', 'Fixed'] },
-      { cells: ['Liquid', 'Changes', 'Fixed'] },
-      { cells: ['Gas', 'Changes', 'Changes'] }
-    ]
   },
   formula: {
     say: 'Force is mass times acceleration.',
@@ -453,16 +446,6 @@ const italian: Examples = {
     cause_symbol: 'thermometer',
     effect_symbol: 'rain'
   },
-  cycle: {
-    say: 'L’acqua non smette mai di viaggiare.',
-    title: 'Il ciclo dell’acqua',
-    stages: [
-      { name: 'Evaporazione' },
-      { name: 'Condensazione' },
-      { name: 'Precipitazioni' },
-      { name: 'Fiumi e mari' }
-    ]
-  },
   before_after: {
     say: 'La stampa cambiò chi poteva possedere un libro.',
     event: 'La stampa a caratteri mobili',
@@ -487,6 +470,16 @@ const italian: Examples = {
     unfamiliar_symbol: 'lightning',
     familiar_symbol: 'pipe'
   },
+  cycle: {
+    say: 'L’acqua non smette mai di viaggiare.',
+    title: 'Il ciclo dell’acqua',
+    stages: [
+      { name: 'Evaporazione' },
+      { name: 'Condensazione' },
+      { name: 'Precipitazioni' },
+      { name: 'Fiumi e mari' }
+    ]
+  },
   decision: {
     say: 'Il verbo indica movimento? Da questo dipende l’ausiliare.',
     question: 'Il verbo indica movimento?',
@@ -510,7 +503,7 @@ const italian: Examples = {
     title: 'Dentro la Terra',
     layers: [
       { name: 'Crosta', note: 'Roccia sottile e solida' },
-      { name: 'Mantello', note: 'Roccia calda che scorre piano' },
+      { name: 'Mantello', note: 'Roccia calda che si muove' },
       { name: 'Nucleo esterno', note: 'Ferro liquido' },
       { name: 'Nucleo interno', note: 'Ferro solido' }
     ]
@@ -589,12 +582,7 @@ const italian: Examples = {
   code: {
     say: 'Il caso base è ciò che ferma la funzione.',
     title: 'Una funzione che chiama sé stessa',
-    lines: [
-      'def fattoriale(n):',
-      '    if n == 0:',
-      '        return 1',
-      '    return n * fattoriale(n-1)'
-    ],
+    lines: ['def fattoriale(n):', '  if n == 0:', '    return 1', '  return n * fattoriale(n - 1)'],
     highlight: 2
   },
   side_by_side: {
@@ -605,6 +593,16 @@ const italian: Examples = {
       { left: 'Due cellule', right: 'Quattro cellule' },
       { left: 'Copie identiche', right: 'Tutte diverse' },
       { left: 'Crescita e riparazione', right: 'Ovuli e spermatozoi' }
+    ]
+  },
+  table: {
+    say: 'I tre stati della materia a confronto.',
+    title: 'Gli stati della materia',
+    columns: ['Stato', 'Forma', 'Volume'],
+    rows: [
+      { cells: ['Solido', 'Propria', 'Proprio'] },
+      { cells: ['Liquido', 'Variabile', 'Proprio'] },
+      { cells: ['Gas', 'Variabile', 'Variabile'] }
     ]
   },
   bars: {
@@ -643,16 +641,6 @@ const italian: Examples = {
       { label: 'Giorno 7', value: 22 }
     ],
     note: 'Metà sparisce in una notte'
-  },
-  table: {
-    say: 'I tre stati della materia a confronto.',
-    title: 'Gli stati della materia',
-    columns: ['Stato', 'Forma', 'Volume'],
-    rows: [
-      { cells: ['Solido', 'Propria', 'Proprio'] },
-      { cells: ['Liquido', 'Variabile', 'Proprio'] },
-      { cells: ['Gas', 'Variabile', 'Variabile'] }
-    ]
   },
   formula: {
     say: 'La forza è massa per accelerazione.',
@@ -729,82 +717,94 @@ const asScenes = (examples: Examples): Scene[] =>
 /** One plausible scene for every preset, in each language Study speaks. */
 export const exampleScenes = { en: asScenes(english), it: asScenes(italian) };
 
-/** What a preset asks for beyond the length of its fields. */
-const consistent: Partial<Record<SceneName, object>> = {
-  shares: { shares: Array.from({ length: 5 }, () => ({ name: longText(22), percent: 20 })) },
-  spectrum: { marks: [2, 34, 66, 98].map((at) => ({ name: longText(28), at })) }
-};
-
-/** A scene for every preset with each field as long as its limit allows, in the longest words. */
-export const fullestScenes = (): Scene[] =>
-  Object.entries(scenePresets).map(([scene, preset]) => {
-    const { fields, list } = preset as unknown as ScenePreset;
-    const filled = fullest(z.toJSONSchema(z.object(fields))) as Record<string, unknown>;
-
-    if (list) filled[list.field] = (filled[list.field] as unknown[]).slice(0, list.most);
-
-    return sceneSchema.parse({
-      scene,
-      say: longText(240),
-      ...filled,
-      ...consistent[scene as SceneName]
-    });
-  });
-
-/** Every preset with as little in it as it accepts: one short word a field, the shortest lists. */
-export const sparsestScenes = (): Scene[] =>
-  fullestScenes().map((scene) => {
-    const { list } = scenePresets[scene.scene as SceneName] as unknown as ScenePreset;
-    const spare = { ...(sparsest(scene) as Record<string, unknown>), scene: scene.scene };
-
-    const smallest = [2, 3, 4]
-      .map((length) => {
-        const items = list && (scene as Record<string, unknown>)[list.field];
-        const some = Array.isArray(items) ? items.slice(0, length).map(sparsest) : [];
-
-        return sceneSchema.safeParse(list ? { ...spare, [list.field]: some } : spare);
-      })
-      .find(({ success }) => success);
-
-    return smallest?.data ?? scene;
-  });
-
-const sparsest = (value: unknown): unknown => {
-  if (typeof value === 'string') return value.includes(' ') || value.length > 6 ? 'Ion' : value;
-
-  if (Array.isArray(value)) return value.map(sparsest);
-
-  if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sparsest(item)]));
-
-  return value;
-};
+/** What to fill every field of a preset with. */
+interface Filling {
+  /** Some text of at most this many characters. */
+  text(longest: number): string;
+  readonly symbol: string;
+  /** Leaves out what may be left out, and makes every list as short as it may be. */
+  readonly spare?: true;
+}
 
 type JsonSchema = z.core.JSONSchema.JSONSchema;
 
-function fullest(schema: JsonSchema): unknown {
+/** A scene for every preset, filled in the same way. */
+const filledScenes = (filling: Filling): Scene[] =>
+  Object.entries(scenePresets).map(([scene, { fields, list }]: [string, AnyPreset]) => {
+    const content = filled(z.toJSONSchema(z.object(fields)), filling) as Record<string, unknown>;
+
+    if (list) content[list.field] = (content[list.field] as unknown[]).slice(0, list.most);
+
+    return sceneSchema.parse(
+      consistent({ scene, say: words(filling.spare ? 9 : 240), ...content })
+    );
+  });
+
+/** Every preset with each field as long as its limit allows, in ordinary words. */
+export const fullestScenes = () => filledScenes({ text: words, symbol: 'leaf' });
+
+/** Every preset with as little in it as it accepts, and a drawing that does not exist. */
+export const sparsestScenes = () =>
+  filledScenes({ text: () => 'Ion', symbol: 'quark', spare: true });
+
+/** Every preset with each field at its limit, in one long word or in a script without spaces. */
+export function oddScenes(): Scene[] {
+  const texts = [
+    'Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenauszahlungsstelle',
+    '植物は太陽の光を使って水と二酸化炭素から糖と酸素を作り出します',
+    'พืชใช้แสงแดดเปลี่ยนน้ำและคาร์บอนไดออกไซด์ให้เป็นน้ำตาลและออกซิเจน'
+  ];
+  let next = 0;
+
+  return filledScenes({
+    text: (longest) => texts[next++ % texts.length]!.repeat(longest).slice(0, longest),
+    symbol: 'quark'
+  });
+}
+
+/** Values that only make sense together. */
+function consistent(content: Record<string, unknown>) {
+  const { shares, marks } = content as Record<string, object[] | undefined>;
+
+  return {
+    ...content,
+    ...(shares && {
+      shares: shares.map((share) => ({ ...share, percent: 100 / shares.length }))
+    }),
+    ...(marks && { marks: marks.map((mark, index) => ({ ...mark, at: 2 + index * 32 })) })
+  };
+}
+
+function filled(schema: JsonSchema, filling: Filling, field = ''): unknown {
   switch (schema.type) {
     case 'object':
-      return Object.fromEntries(
-        Object.entries(schema.properties ?? {}).map(([name, field]) => [
-          name,
-          fullest(field as JsonSchema)
-        ])
-      );
+      return filledObject(schema, filling);
     case 'array':
-      return Array.from({ length: schema.maxItems! }, () => fullest(schema.items as JsonSchema));
+      return Array.from({ length: (filling.spare ? schema.minItems : schema.maxItems) ?? 0 }, () =>
+        filled(schema.items as JsonSchema, filling)
+      );
     case 'string':
-      return schema.enum?.at(-1) ?? longText(schema.maxLength!);
+      return schema.enum?.at(-1) ?? filledText(schema.maxLength!, filling, field);
     case 'boolean':
-      return true;
+      return !filling.spare;
     default:
       return 1;
   }
 }
 
-/** Words of the longest allowed length, cut to `length` characters. */
-function longText(length: number): string {
-  const word = 'responsabilizzarmi'.slice(0, LONGEST_WORD);
+const filledObject = ({ properties = {}, required = [] }: JsonSchema, filling: Filling) =>
+  Object.fromEntries(
+    Object.entries(properties)
+      .filter(([name]) => !filling.spare || required.includes(name))
+      .map(([name, field]) => [name, filled(field as JsonSchema, filling, name)])
+  );
 
-  return `${word} `.repeat(length).slice(0, length).trimEnd();
+function filledText(longest: number, { text, symbol }: Filling, field: string): string {
+  // The line of an entry is heard, not drawn. A short one keeps as many entries on a page as fit.
+  if (field === 'say') return 'It says so.';
+
+  return field.endsWith('symbol') ? symbol : text(longest);
 }
+
+/** Long everyday words, cut to `length` characters. */
+const words = (length: number) => 'responsabilizzarmi '.repeat(length).slice(0, length).trimEnd();

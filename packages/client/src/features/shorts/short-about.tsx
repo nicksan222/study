@@ -26,25 +26,39 @@ import { useDeleteShort, useRedrawShort } from './shorts.queries.ts';
 /** Links to what a short was made from; the page supplies them. */
 export type RenderEvidence = (inputs: readonly ContentInput[]) => ReactNode;
 
-type ShortProps = { short: Short; renderEvidence: RenderEvidence };
+type ShortProps = Readonly<{
+  short: Short;
+  renderEvidence: RenderEvidence;
+  /** Told when a dialog about the short opens or closes. */
+  onCoveredChange: (covered: boolean) => void;
+}>;
 
-export function ShortSummary({ short, renderEvidence }: ShortProps) {
+export function ShortSummary({ short, renderEvidence, onCoveredChange }: ShortProps) {
   const { t } = useI18n();
 
   return (
-    <ShortDetails title={short.title} part={partLabel(short, t)}>
-      <AboutShort short={short} renderEvidence={renderEvidence} />
-      <DeleteShort short={short} />
+    <ShortDetails title={short.title} part={partLabel(short, t)} note={redrawNote(short, t)}>
+      <AboutShort short={short} renderEvidence={renderEvidence} onCoveredChange={onCoveredChange} />
+      <DeleteShort short={short} onCoveredChange={onCoveredChange} />
     </ShortDetails>
   );
 }
 
-function AboutShort({ short, renderEvidence }: ShortProps) {
+/** What became of drawing a short again, while its earlier video still plays. */
+function redrawNote(short: Short, t: ReturnType<typeof useI18n>['t']) {
+  if (short.durationMs === null) return undefined;
+
+  if (short.status === 'rendering') return t('ShortsRedrawing');
+
+  return short.errorKind === null ? undefined : t('ShortsRedrawFailed');
+}
+
+function AboutShort({ short, renderEvidence, onCoveredChange }: ShortProps) {
   const { t, number } = useI18n();
   const { durationMs, bytes } = short;
 
   return (
-    <Dialog>
+    <Dialog onOpenChange={onCoveredChange}>
       <DialogTrigger
         render={<ShortAction icon={<InfoIcon aria-hidden="true" />} label={t('ShortsAbout')} />}
       />
@@ -103,12 +117,12 @@ function StyleChoice({ short }: { short: Short }) {
   );
 }
 
-function DeleteShort({ short }: { short: Short }) {
+function DeleteShort({ short, onCoveredChange }: Omit<ShortProps, 'renderEvidence'>) {
   const { t } = useI18n();
   const remove = useDeleteShort();
 
   return (
-    <Dialog>
+    <Dialog onOpenChange={onCoveredChange}>
       <DialogTrigger
         render={
           <IconButton variant="ghost-muted" label={t('ShortsDelete')}>

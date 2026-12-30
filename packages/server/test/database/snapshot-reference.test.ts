@@ -57,3 +57,26 @@ test.for([
     assert.strictEqual(await Db.validateSnapshot(location.path), db.schemaIdentity());
   }
 );
+
+test('the content of a library is its shorts, not the videos drawn from them', async ({
+  createTestDatabase,
+  onTestFinished,
+  expect
+}) => {
+  const location = await createTestDatabase();
+
+  onTestFinished(() => location.cleanup());
+  const db = await location.open();
+  const empty = db.contentIdentity();
+
+  db.exec(`INSERT INTO short_requests(id,topic,inputs,style,event_id,created_at)
+    VALUES('request','Cells','[]','bold','request',0)`);
+  db.exec(`INSERT INTO shorts(id,request_id,title,style,language,part,parts,position,pages,pictures,event_id,created_at)
+    VALUES(1,'request','Cells','bold','english',1,1,0,'[]','[]','draw',0)`);
+  const written = db.contentIdentity();
+
+  expect(written).not.toBe(empty);
+  db.exec(`INSERT INTO short_videos(short_id,event_id,style,duration_ms,voiced,poster,video)
+    VALUES(1,'draw','bold',1000,0,x'01',x'01')`);
+  expect(db.contentIdentity()).toBe(written);
+});

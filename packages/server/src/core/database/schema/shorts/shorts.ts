@@ -2,17 +2,7 @@ import type { ErrorKind } from '#api/errors';
 import type { ShortId } from '#api/ids';
 
 import { defineSeeder } from '../../seeder.ts';
-import {
-  check,
-  defineTable,
-  entityId,
-  index,
-  integer,
-  sql,
-  sqliteBoolean,
-  text,
-  uniqueIndex
-} from '../shared.ts';
+import { check, defineTable, entityId, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { short_requests } from './short-requests.ts';
 
 /** One short as pages of scenes, kept beside its video so it can be drawn again in another style. */
@@ -39,12 +29,10 @@ export const shorts = defineTable({
     /** The event whose workflow run may still save this short's video or a failure. */
     event_id: text().notNull(),
     error_kind: text().$type<ErrorKind>(),
-    seen: sqliteBoolean().notNull().default(false),
     created_at: integer().$type<bigint>().notNull()
   },
   (t) => [
     uniqueIndex('shorts_request_position').on(t.request_id, t.position),
-    index('shorts_created').on(t.created_at),
     check('shorts_part_check', sql`${t.part} BETWEEN 1 AND ${t.parts}`),
     check('shorts_pages_check', sql`json_valid(${t.pages}) AND json_valid(${t.pictures})`)
   ]

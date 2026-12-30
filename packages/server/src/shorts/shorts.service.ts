@@ -26,6 +26,7 @@ import { ShortWorkService } from './short-work.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import { ScriptCheck } from './support/script-check.ts';
+import { isDrawable } from './support/short-picture.ts';
 import { requestView, shortView } from './support/short-view.ts';
 import { shortsGuide } from './support/shorts-guide.ts';
 
@@ -80,25 +81,27 @@ export class ShortsService {
     await this.requireRenderer();
 
     const { pictures = [], inputs = [] } = input;
-    const checked = new ScriptCheck(pictures.length).scenes(scenes);
+    const language = await this.writing.language();
+    const { script, problems } = new ScriptCheck(
+      pictures.map((_, index) => index + 1),
+      language
+    ).script({ title, scenes });
 
-    if (checked.problems !== undefined)
-      throw shortErrors.invalidInput(`Some scenes need changes:\n${checked.problems}`);
+    if (!script) throw shortErrors.invalidInput(`The script needs changes:\n${problems}`);
 
     await this.requirePictures(pictures);
 
     const requestId = crypto.randomUUID();
-    const language = await this.writing.language();
 
     return this.database.transaction(changes, async (tx) => {
       await this.materials.validateContentInputsInTransaction(tx, inputs, input.projectId);
-      await this.insertRequest(tx, requestId, { ...input, inputs, topic: title });
+      await this.insertRequest(tx, requestId, { ...input, inputs, topic: script.title });
       await this.publication.publishInTransaction(tx, {
         requestId,
         style: input.style,
         language,
         pictures,
-        scripts: [{ title, scenes: checked.scenes }]
+        scripts: [script]
       });
 
       return { requestId };
@@ -140,7 +143,10 @@ export class ShortsService {
     return new Uint8Array(poster);
   }
 
-  /** Draws the video again, in another style or after a failure. */
+  /**
+   * Draws the video again, in another style or after a failure. The short keeps the video it has
+   * until the new one replaces it.
+   */
   async redraw({ id, style }: RedrawShortInput): Promise<void> {
     await this.requireRenderer();
     await this.database.transaction(changes, async (tx) => {
@@ -148,9 +154,9 @@ export class ShortsService {
       const eventId = crypto.randomUUID();
 
       await this.shorts.updateShort(tx, id, { style, event_id: eventId, error_kind: null });
-      await this.shorts.deleteVideo(tx, id);
       await this.publication.requestVideo(tx, { id, requestId: short.request_id, eventId });
     });
+    this.work.stop(id);
   }
 
   /** Writes a failed request again. */
@@ -170,32 +176,27 @@ export class ShortsService {
     });
   }
 
-  async markSeen(id: ShortId): Promise<void> {
-    await this.database.transaction(changes, async (tx) => {
-      await this.shorts.updateShort(tx, id, { seen: true });
-    });
-  }
-
   /** Deletes one short; its request goes with the last of them. */
   async delete(id: ShortId): Promise<boolean> {
-    const { deleted, emptied } = await this.database.transaction(changes, async (tx) => {
+    const found = await this.database.transaction(changes, async (tx) => {
       const details = await this.shorts.find(tx, id);
 
-      if (!details) return { deleted: false };
+      if (!details) return undefined;
 
-      await this.shorts.deleteShort(tx, id);
+      const isLast = !(await this.shorts.hasShorts(tx, details.request.id, id));
 
-      return {
-        deleted: true,
-        emptied: (await this.shorts.hasShorts(tx, details.request.id))
-          ? undefined
-          : details.request.id
-      };
+      if (!isLast) await this.shorts.deleteShort(tx, id);
+
+      return { requestId: details.request.id, isLast };
     });
 
-    if (emptied) await this.deleteRequest(emptied);
+    if (!found) return false;
 
-    return deleted;
+    if (found.isLast) return this.deleteRequest(found.requestId);
+
+    this.work.stop(id);
+
+    return true;
   }
 
   /**
@@ -220,19 +221,16 @@ export class ShortsService {
 
   /**
    * Shorts stay on this device: a copy of the library carries neither the videos, which can be made
-   * again and would soon outgrow a backup, nor what was written for them.
+   * again and would soon outgrow a backup, nor what was written for them, nor any sign of them,
+   * so that a library that differs only in its shorts has nothing to sync.
    */
   async sanitizeBackup(tx: Transaction): Promise<void> {
-    const requests = await this.shorts.requestIds(tx);
-
-    await this.retirement.retire(tx, requests, shortsEvents);
-    await this.retirement.scrub(tx, requests);
-
-    for (const id of requests) await this.shorts.deleteRequest(tx, id);
+    await this.retirement.forget(tx, shortsEvents);
+    await this.shorts.deleteEverything(tx);
   }
 
   async validateBackup(tx: Transaction): Promise<boolean> {
-    return (await this.shorts.requestIds(tx)).length === 0;
+    return this.shorts.isEmpty(tx);
   }
 
   async storage() {
@@ -283,7 +281,9 @@ export class ShortsService {
 
   private async requirePictures(pictures: readonly SourceId[]): Promise<void> {
     for (const id of new Set(pictures))
-      if ((await this.sources.find({ id }))?.kind !== 'image')
-        throw shortErrors.invalidInput('Every picture must be an image among the sources');
+      if (!isDrawable(await this.sources.find({ id })))
+        throw shortErrors.invalidInput(
+          'Every picture must be a JPEG, PNG, WebP, GIF, BMP or AVIF image among the sources'
+        );
   }
 }

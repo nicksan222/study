@@ -11,7 +11,10 @@ export type ShortPart = NewShort & {
   readonly name: string;
   readonly position: number;
   readonly failed?: ErrorKind;
-  /** Changes with anything its video is drawn from. */
+  /**
+   * Changes with the script, style name, language, silence and pictures of its video, but not with
+   * the code that draws them: after changing a scene or a style, redraw every video.
+   */
   readonly recipe: string;
 };
 

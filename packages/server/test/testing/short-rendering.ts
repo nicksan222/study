@@ -37,7 +37,7 @@ async function narrate({ pages, language }: Drawing, voice: string) {
 export async function makeShortVideo(drawing: Drawing, voice?: string): Promise<ShortVideo> {
   const { style, pages, pictures } = drawing;
   const spoken = voice ? await narrate(drawing, voice) : undefined;
-  const timeline = createTimeline(style, pages, spoken?.map(spokenSeconds));
+  const timeline = createTimeline(style, pages, spoken?.map(spokenSeconds), drawing.language);
   const sound = spoken ? { sound: voiceTrack(timeline, spoken) } : {};
   const rendered = await renderShort({ timeline, pictures, ...sound }, COMPRESSION);
 

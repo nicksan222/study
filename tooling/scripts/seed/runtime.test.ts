@@ -142,7 +142,6 @@ test('seeded shorts show every state the feed can reopen', async ({
   ]);
 
   for (const matches of [
-    (short: Short) => short.seen,
     (short: Short) => !short.voiced && short.status === 'ready',
     (short: Short) => short.question !== null,
     (short: Short) => short.projectId === undefined

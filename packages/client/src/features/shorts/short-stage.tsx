@@ -13,7 +13,6 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentActivity, generationFailures } from '../agent-progress';
 import {
-  useMarkSeen,
   useRedrawShort,
   useShortPoster,
   useShortRequestControls,
@@ -21,9 +20,11 @@ import {
 } from './shorts.queries.ts';
 import type { ShortsFeedSlide } from './slides.ts';
 
-/** How far a slide is from the one on screen, and the sound the feed is playing with. */
+/** How far a slide is from the one on screen, and how the feed is playing. */
 export type StageView = Readonly<{
   distance: number;
+  /** While something covers the slide on screen. */
+  paused: boolean;
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
 }>;
@@ -37,6 +38,8 @@ export function SlideStage({ slide, view }: { slide: ShortsFeedSlide; view: Stag
       return <QuestionStage question={slide.question} />;
     case 'short':
       return <ShortStage short={slide.short} view={view} />;
+    case 'unloaded':
+      return <UnloadedStage retry={slide.retry} />;
   }
 }
 
@@ -45,6 +48,9 @@ function WritingStage({ request }: { request: ShortRequest }) {
   const { retry, discard } = useShortRequestControls();
   const key = { requestId: request.id };
   const pending = retry.isPending || discard.isPending;
+  const failure = (retry.isError || discard.isError) && (
+    <ErrorState layout="inline" title={t('ActionError')} />
+  );
 
   if (request.status === 'failed')
     return (
@@ -55,13 +61,7 @@ function WritingStage({ request }: { request: ShortRequest }) {
           description={t(generationFailures[request.errorKind ?? 'internal'])}
           action={
             <>
-              <RetryButton
-                variant="default"
-                size="sm"
-                label={t('Retry')}
-                disabled={pending}
-                onClick={() => retry.mutate(key)}
-              />
+              <StageRetry label={t('Retry')} disabled={pending} onClick={() => retry.mutate(key)} />
               <Button
                 variant="outline"
                 size="sm"
@@ -73,6 +73,8 @@ function WritingStage({ request }: { request: ShortRequest }) {
             </>
           }
         />
+        <p>{request.topic}</p>
+        {failure}
       </ShortsNotice>
     );
 
@@ -80,6 +82,10 @@ function WritingStage({ request }: { request: ShortRequest }) {
     <ShortsNotice>
       <AgentActivity correlationId={request.id} label={t('ShortsWriting')} status="running" />
       <p>{request.topic}</p>
+      <Button variant="outline" size="sm" disabled={pending} onClick={() => discard.mutate(key)}>
+        {t('PracticeGenerationStopShort')}
+      </Button>
+      {failure}
     </ShortsNotice>
   );
 }
@@ -93,14 +99,34 @@ function QuestionStage({ question }: { question: NonNullable<Short['question']> 
       question={question.question}
       options={question.options}
       answer={question.answer - 1}
-      labels={{ right: t('ShortsQuestionRight'), wrong: t('ShortsQuestionWrong') }}
+      labels={{
+        right: t('ShortsQuestionRight'),
+        wrong: t('ShortsQuestionWrong', { answer: question.options[question.answer - 1] ?? '' })
+      }}
     />
   );
 }
 
+function UnloadedStage({ retry }: { retry: () => void }) {
+  const { t } = useI18n();
+
+  return (
+    <ShortsNotice>
+      <ErrorState
+        layout="page"
+        title={t('ShortsOlderError')}
+        action={<StageRetry label={t('Retry')} onClick={retry} />}
+      />
+    </ShortsNotice>
+  );
+}
+
+/** A short with a video stays playable while it is drawn again, and if that fails. */
 function ShortStage({ short, view }: { short: Short; view: StageView }) {
   const { t } = useI18n();
   const redraw = useRedrawShort();
+
+  if (short.durationMs !== null) return <VideoStage short={short} view={view} />;
 
   if (short.status === 'rendering')
     return (
@@ -110,36 +136,40 @@ function ShortStage({ short, view }: { short: Short; view: StageView }) {
       </ShortsNotice>
     );
 
-  if (short.status === 'failed')
-    return (
-      <ShortsNotice>
-        <ErrorState
-          layout="page"
-          title={t('ShortsDrawingFailed')}
-          description={t(generationFailures[short.errorKind ?? 'internal'])}
-          action={
-            <RetryButton
-              variant="default"
-              size="sm"
-              label={t('ShortsDrawAgain')}
-              disabled={redraw.isPending}
-              onClick={() => redraw.mutate({ id: short.id, style: short.style })}
-            />
-          }
-        />
-      </ShortsNotice>
-    );
-
-  return <VideoStage short={short} view={view} />;
+  return (
+    <ShortsNotice>
+      <ErrorState
+        layout="page"
+        title={t('ShortsDrawingFailed')}
+        description={t(generationFailures[short.errorKind ?? 'internal'])}
+        action={
+          <StageRetry
+            label={t('ShortsDrawAgain')}
+            disabled={redraw.isPending}
+            onClick={() => redraw.mutate({ id: short.id, style: short.style })}
+          />
+        }
+      />
+      {redraw.isError && <ErrorState layout="inline" title={t('ActionError')} />}
+    </ShortsNotice>
+  );
 }
 
-/** Only the slide on screen and the next one hold their video in memory. */
-function VideoStage({ short, view }: { short: Short; view: StageView }) {
+type PlayedShort = Readonly<{ short: Short; view: StageView }>;
+
+/** Only the slide on screen and the next one hold their video, and those around them a picture. */
+function VideoStage({ short, view }: PlayedShort) {
+  if (view.distance === 0 || view.distance === 1) return <LoadedVideo short={short} view={view} />;
+
+  if (Math.abs(view.distance) <= 2) return <PosterOnly short={short} view={view} />;
+
+  return <Player short={short} view={view} />;
+}
+
+function LoadedVideo({ short, view }: PlayedShort) {
   const { t } = useI18n();
-  const { distance, muted, onMutedChange } = view;
-  const video = useShortVideo(short, distance === 0 || distance === 1);
-  const poster = useShortPoster(short, Math.abs(distance) <= 2);
-  const markSeen = useMarkSeen();
+  const video = useShortVideo(short);
+  const poster = useShortPoster(short);
 
   if (video.isError)
     return (
@@ -147,24 +177,33 @@ function VideoStage({ short, view }: { short: Short; view: StageView }) {
         <ErrorState
           layout="page"
           title={t('ShortsVideoError')}
-          action={
-            <RetryButton
-              variant="default"
-              size="sm"
-              label={t('Retry')}
-              onClick={() => void video.refetch()}
-            />
-          }
+          action={<StageRetry label={t('Retry')} onClick={() => void video.refetch()} />}
         />
       </ShortsNotice>
     );
 
+  return <Player short={short} view={view} src={video.url} poster={poster} />;
+}
+
+function PosterOnly({ short, view }: PlayedShort) {
+  return <Player short={short} view={view} poster={useShortPoster(short)} />;
+}
+
+function Player({
+  short,
+  view,
+  src,
+  poster
+}: PlayedShort & Readonly<{ src?: string | undefined; poster?: string | undefined }>) {
+  const { t } = useI18n();
+
   return (
     <ShortPlayer
-      src={video.url}
+      src={src}
       poster={poster}
-      active={distance === 0}
-      muted={muted}
+      active={view.distance === 0}
+      paused={view.paused}
+      muted={view.muted}
       voiced={short.voiced}
       labels={{
         play: t('ShortsPlay'),
@@ -174,10 +213,11 @@ function VideoStage({ short, view }: { short: Short; view: StageView }) {
         soundOn: t('ShortsSoundOn'),
         soundOff: t('ShortsSoundOff')
       }}
-      onMutedChange={onMutedChange}
-      onFinished={() => {
-        if (!short.seen) markSeen.mutate({ id: short.id });
-      }}
+      onMutedChange={view.onMutedChange}
     />
   );
+}
+
+function StageRetry(props: Readonly<{ label: string; disabled?: boolean; onClick: () => void }>) {
+  return <RetryButton variant="default" size="sm" {...props} />;
 }

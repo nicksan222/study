@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { expect, it } from 'vite-plus/test';
 
 import { runIsolated } from './isolated-process.ts';
@@ -25,9 +26,45 @@ it('carries large answers', async () => {
 it.each([
   ['refuse', 'invalid_input', 'No such voice'],
   ['throw', 'internal', 'Something broke'],
-  ['exit', 'internal', 'An isolated process stopped without an answer']
+  ['exit', 'internal', 'isolated-process.fixture.ts stopped without an answer (exit code 3)'],
+  // As the system does when memory runs out; there may be enough at the next attempt.
+  ['kill', 'transient', 'isolated-process.fixture.ts stopped without an answer (SIGKILL)']
 ])('reports a worker that cannot finish: %s', async (task, kind, message) => {
   await expect(runIsolated(worker, { task }, running())).rejects.toMatchObject({ kind, message });
+});
+
+it.each([
+  ['exit', 'exit code 3', 'The native library is missing'],
+  ['throw', 'Something broke', 'perform']
+])('logs why a worker crashed: %s', async (task, reason, detail) => {
+  const lines: string[] = [];
+  const keep = (line: unknown) => lines.push(String(line));
+
+  Logger.overrideLogger({ log: keep, warn: keep, error: keep });
+  await expect(runIsolated(worker, { task }, running())).rejects.toThrow();
+  await expect(runIsolated(worker, { task: 'refuse' }, running())).rejects.toThrow();
+  Logger.overrideLogger(false);
+
+  expect(lines).toEqual([expect.stringContaining(reason)]);
+  expect(lines[0]).toContain(detail);
+});
+
+it('leaves no worker behind when the process that started it is killed', async () => {
+  const connected = Promise.withResolvers<void>();
+  const gone = Promise.withResolvers<void>();
+  using listener = Bun.listen({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: { open: () => connected.resolve(), close: () => gone.resolve(), data: () => undefined }
+  });
+  const starter = new AbortController();
+  const order = { task: 'delegate', port: listener.port };
+  const starting = runIsolated(worker, order, starter.signal).catch(() => undefined);
+
+  await connected.promise;
+  starter.abort();
+  await starting;
+  await expect(gone.promise).resolves.toBeUndefined();
 });
 
 it('kills the worker when it is cancelled', async () => {

@@ -27,8 +27,11 @@ export interface SetText {
 /** Nothing sensible fits a room that needs lettering smaller than this. */
 const FLOOR = 8;
 
-/** Words are only broken once they would have to shrink past this share of the wanted size. */
+/** Words are only broken once they would have to shrink past this share of the wanted size, */
 const COMFORTABLE = 0.55;
+
+/** or past this size, which is large enough for any word to be better whole than larger. */
+const LARGE_ENOUGH = 56;
 
 const settled = new Map<string, SetText>();
 
@@ -57,7 +60,7 @@ export function setText(
     return known;
   }
 
-  const comfortable = Math.max(SMALLEST_TEXT, size * COMFORTABLE);
+  const comfortable = Math.max(SMALLEST_TEXT, Math.min(size * COMFORTABLE, LARGE_ENOUGH));
   const set =
     shrink(canvas, text, room, { ...lettering, smallest: comfortable, whole: true }) ??
     shrink(canvas, text, room, { ...lettering, size: comfortable, smallest: 0, whole: false })!;

@@ -21,7 +21,7 @@ declare module 'sherpa-onnx-node' {
 
   class OfflineTts {
     constructor(config: OfflineTtsConfig);
-    generate(request: SpeechRequest): { samples: Float32Array; sampleRate: number };
+    generateAsync(request: SpeechRequest): Promise<{ samples: Float32Array; sampleRate: number }>;
   }
 
   const sherpa: { OfflineTts: typeof OfflineTts; version: string };

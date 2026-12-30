@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "555b45d2-c146-490e-97d8-db5a353439a7",
+  "id": "329dddc3-0518-4f3f-82a9-01d3ea385c49",
   "prevIds": [
     "c5501bec-3670-40fd-b301-4a15b36bf903"
   ],
@@ -5640,8 +5640,8 @@
     },
     {
       "table": "short_videos",
-      "name": "video",
-      "type": "blob",
+      "name": "event_id",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -5650,8 +5650,8 @@
     },
     {
       "table": "short_videos",
-      "name": "poster",
-      "type": "blob",
+      "name": "style",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -5672,6 +5672,26 @@
       "table": "short_videos",
       "name": "voiced",
       "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "short_videos",
+      "name": "poster",
+      "type": "blob",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "short_videos",
+      "name": "video",
+      "type": "blob",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -5795,16 +5815,6 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "shorts",
-      "name": "seen",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -8657,6 +8667,20 @@
       "entityType": "indexes"
     },
     {
+      "table": "short_requests",
+      "name": "short_requests_project",
+      "columns": [
+        {
+          "value": "project_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "shorts",
       "name": "shorts_request_position",
       "columns": [
@@ -8670,20 +8694,6 @@
         }
       ],
       "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "shorts",
-      "name": "shorts_created",
-      "columns": [
-        {
-          "value": "created_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
       "where": null,
       "origin": "manual",
       "entityType": "indexes"
@@ -11435,7 +11445,7 @@
         "id"
       ],
       "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
+      "onDelete": "SET NULL",
       "nameExplicit": false,
       "entityType": "fks"
     },

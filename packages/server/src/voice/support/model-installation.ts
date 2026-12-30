@@ -122,7 +122,7 @@ export class ModelInstallation {
 
   /** Runs `work` while no other operation runs; the claim lasts until `work` settles. */
   private async exclusive<T>(work: () => Promise<T>): Promise<T> {
-    if (this.claimed) throw featureErrors.invalidInput('Speech models are in use');
+    if (this.claimed) throw featureErrors.busy();
 
     this.claimed = true;
 

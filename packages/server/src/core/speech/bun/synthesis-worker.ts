@@ -12,14 +12,19 @@ async function synthesize({ lines, language, files }: SynthesisInput): Promise<S
     model: { supertonic: { ...files }, numThreads: 2, provider: 'cpu' }
   });
 
-  return lines.map((text) => {
-    const { samples, sampleRate } = synthesizer.generate({
+  const spoken: SpokenLine[] = [];
+
+  // Reading off the main thread lets this process notice that the server is gone, and end.
+  for (const text of lines) {
+    const { samples, sampleRate } = await synthesizer.generateAsync({
       text,
       generationConfig: { ...voice, extra: { lang: language } }
     });
 
-    return { samples: new Float32Array(samples), sampleRate };
-  });
+    spoken.push({ samples: new Float32Array(samples), sampleRate });
+  }
+
+  return spoken;
 }
 
 /** Importing the library already loaded its native code; only a missing part is left to notice. */

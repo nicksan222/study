@@ -325,8 +325,8 @@ export class SyncService
       conflict: false
     });
 
-    // An ordinary pull replaced a library that held nothing unsynced, so its recovery copy
-    // only blocks the next pull; a forced pull's copy waits for the user to discard it. A copy
+    // An ordinary pull replaced a library that held nothing unsynced but its shorts, which never
+    // leave a device and can be made again, so its recovery copy only blocks the next pull; a forced pull's copy waits for the user to discard it. A copy
     // that cannot be discarded now stays, and the next pull names it.
     if (!pulled.forced)
       await this.backups.discardRecovery().catch((error: unknown) => {

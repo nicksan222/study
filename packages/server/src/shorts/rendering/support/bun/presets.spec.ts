@@ -2,11 +2,16 @@ import { createCanvas } from '@napi-rs/canvas';
 import { expect, it } from 'vite-plus/test';
 
 import { layoutProblems } from '#test/short-layout';
-import { exampleScenes, fullestScenes, sparsestScenes } from '#test/short-scenes';
+import { exampleScenes, fullestScenes, oddScenes, sparsestScenes } from '#test/short-scenes';
 
+import { FRAME } from '../../../drawing/support/canvas.ts';
 import type { Picture } from '../../../drawing/support/canvas.ts';
+import { captionLines, drawCaption } from '../../../drawing/support/captions.ts';
+import { styles } from '../../../drawing/support/style.ts';
 import { createTimeline, drawFrame } from '../../../drawing/support/timeline.ts';
 import { shortStyles } from '../../../entities/short-style.entity.ts';
+import type { ShortStyle } from '../../../entities/short-style.entity.ts';
+import type { ShortLanguage } from '../../../entities/short.entity.ts';
 import { pagesOf } from '../../../scenes/support/pages.ts';
 import { scenePresets, sceneSchema } from '../../../scenes/support/scenes.ts';
 import type { Scene } from '../../../scenes/support/scenes.ts';
@@ -32,7 +37,8 @@ const sets = {
   English: exampleScenes.en,
   Italian: exampleScenes.it,
   'as much text as allowed': [...fullestScenes(), chapter],
-  'as little text as allowed': sparsestScenes()
+  'as little text as allowed': sparsestScenes(),
+  'in long words and scripts without spaces': oddScenes()
 };
 
 const cases = shortStyles.flatMap((style) =>
@@ -40,7 +46,7 @@ const cases = shortStyles.flatMap((style) =>
 );
 
 it('has an example of every preset, as a writer could give it', () => {
-  for (const scenes of [exampleScenes.en, exampleScenes.it, fullestScenes()]) {
+  for (const scenes of [exampleScenes.en, exampleScenes.it, fullestScenes(), oddScenes()]) {
     expect(scenes.map(({ scene }) => scene)).toEqual(Object.keys(scenePresets));
     expect(scenes.map((scene) => sceneSchema.safeParse(scene).error)).toEqual(
       scenes.map(() => undefined)
@@ -50,15 +56,144 @@ it('has an example of every preset, as a writer could give it', () => {
 
 it.each(cases)('lays out every scene readably in $style, $name', ({ style, scenes }) => {
   const { context } = openCanvas();
-  const { pages } = createTimeline(style, pagesOf(scenes));
-  const problems = pages.flatMap((page) => {
-    const timeline = { style, pages: [{ ...page, start: 0 }], duration: page.duration };
+  const whole = createTimeline(style, pagesOf(scenes));
+  const problems = whole.pages.flatMap((page) => {
+    const timeline = { ...whole, pages: [{ ...page, start: 0 }], duration: page.duration };
     const { placed } = drawFrame(context, timeline, page.duration - 0.1, pictures);
 
     return layoutProblems(placed).map((problem) => `${page.scene.scene}: ${problem}`);
   });
 
   expect(problems).toEqual([]);
+});
+
+it('draws a scene of the smallest kind from its first moment to its last', () => {
+  const { context } = openCanvas();
+  const timeline = createTimeline('notebook', pagesOf(sparsestScenes()));
+  const moments = timeline.pages.flatMap(({ start, duration }) =>
+    [0, 0.5, 0.99].map((share) => start + duration * share)
+  );
+  const nowhere = moments.flatMap((time) =>
+    drawFrame(context, timeline, time, pictures).placed.filter(
+      ({ box }) => !Object.values(box).every(Number.isFinite)
+    )
+  );
+
+  expect(nowhere).toEqual([]);
+});
+
+it.each([0, 1, 2])('tells words from ground %i of storybook', (ground) => {
+  const { context } = openCanvas();
+  const whole = createTimeline('storybook', pagesOf(exampleScenes.en));
+  const problems = whole.pages.flatMap((page) => {
+    // The ground follows from the place of a scene in the short.
+    const pages = Array.from({ length: ground + 1 }, (_, at) => ({
+      ...page,
+      start: at * page.duration
+    }));
+    const time = (ground + 1) * page.duration - 0.1;
+    const { placed } = drawFrame(context, { ...whole, pages, duration: time }, time, pictures);
+
+    return layoutProblems(placed)
+      .filter((problem) => problem.includes('is hard to tell from'))
+      .map((problem) => `${page.scene.scene}: ${problem}`);
+  });
+
+  expect(problems).toEqual([]);
+});
+
+it.each(shortStyles)('keeps the captions of %s inside the frame', (style) => {
+  const { context } = openCanvas();
+  const plates: { left: number; right: number }[] = [];
+  const line = `${'Donaudampfschifffahrtsgesellschaft'.repeat(3)} 植物は光合成によって糖を作り出しています`;
+  const captions = captionLines(line, 0, 4);
+
+  context.roundRect = (x, _y, width) => plates.push({ left: x, right: x + width });
+
+  for (const { start } of captions) drawCaption(context, styles[style], captions, start);
+
+  expect(plates).toHaveLength(captions.length);
+
+  for (const { left, right } of plates) {
+    expect(left).toBeGreaterThan(0);
+    expect(right).toBeLessThan(FRAME.width);
+  }
+});
+
+it.each([
+  ['notebook', 'chalkboard'],
+  ['chalkboard', 'notebook']
+] as const)('draws %s the same after a short in %s', (style, other) => {
+  const pages = pagesOf(exampleScenes.en.slice(0, 2));
+  const drawn = (as: ShortStyle) => {
+    const { canvas, context } = openCanvas();
+
+    drawFrame(context, createTimeline(as, pages), 1, pictures);
+
+    return Bun.hash(canvas.data());
+  };
+  const before = drawn(style);
+
+  drawn(other);
+
+  expect(drawn(style)).toBe(before);
+});
+
+/** The words a scene shows at its end. */
+const wordsOf = (scene: Scene, language: ShortLanguage) => {
+  const timeline = createTimeline('bold', pagesOf([scene], language), undefined, language);
+
+  return drawFrame(openCanvas().context, timeline, timeline.duration - 0.1).placed.map(
+    ({ text }) => text
+  );
+};
+
+it('writes the numbers of a chart in the language of the short', () => {
+  const chart = sceneSchema.parse({
+    scene: 'bars',
+    say: 'Look.',
+    title: 'Water',
+    bars: [
+      { name: 'A', value: 12.5 },
+      { name: 'B', value: 0.25 }
+    ]
+  });
+
+  expect(wordsOf(chart, 'english')).toEqual(expect.arrayContaining(['12.5', '0.25']));
+  expect(wordsOf(chart, 'italian')).toEqual(expect.arrayContaining(['12,5', '0,25']));
+});
+
+it.each(shortStyles)('keeps the amounts of a line apart in %s, wherever its peak is', (style) => {
+  const values = [1, 1.2, 1.1, 1.4, 1.8, 2.2, 2.1, 2.6, 3.1, 4.4, 4.6, 4.4];
+  const charts = [values, values.toReversed(), values.map((value) => -value), [5, 1, 5], [1, 5, 2]];
+  const scenes = charts.map((amounts): Scene => ({
+    scene: 'line_chart',
+    say: 'It keeps growing.',
+    title: 'Growth',
+    points: amounts.map((amount, index) => ({
+      label: `Day ${index}`,
+      value: amount * 1_000_000
+    }))
+  }));
+  const timeline = createTimeline(style, pagesOf(scenes));
+  const { context } = openCanvas();
+  const problems = timeline.pages.flatMap(({ start, duration }) =>
+    layoutProblems(drawFrame(context, timeline, start + duration - 0.1, pictures).placed)
+  );
+
+  expect(problems).toEqual([]);
+});
+
+it('lets the words of an illustration stand alone when there is no such drawing', () => {
+  const illustrated = (symbol: string) =>
+    sceneSchema.parse({ scene: 'illustration', say: 'Look.', name: 'Ion', symbol });
+  const kinds = (scene: Scene) =>
+    drawFrame(openCanvas().context, createTimeline('bold', pagesOf([scene])), 3).placed.map(
+      ({ kind }) => kind
+    );
+
+  expect(kinds(illustrated('leaf'))).toContain('symbol');
+  expect(kinds(illustrated('magnetic field'))).toEqual(['words']);
 });
 
 it('draws the same moment the same way, in any order', () => {

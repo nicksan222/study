@@ -40,10 +40,9 @@ export const shortsContract = {
   requests: query(z.void(), z.array(shortRequestSchema), reads),
   video: query(shortKeySchema, binaryBytesSchema, reads),
   poster: query(shortKeySchema, binaryBytesSchema, reads),
-  /** Draws a short again, in another style or after a failure. */
+  /** Draws a short again, in another style or after a failure. The old video stays meanwhile. */
   redraw: mutation(redrawShortInputSchema, z.void(), writes),
   retry: mutation(shortRequestKeySchema, z.void(), writes),
-  markSeen: mutation(shortKeySchema, z.void(), writes),
   delete: mutation(shortKeySchema, z.boolean(), writes),
   /** Deletes a request with all its shorts, and stops it if it is still running. */
   deleteRequest: mutation(shortRequestKeySchema, z.boolean(), writes),

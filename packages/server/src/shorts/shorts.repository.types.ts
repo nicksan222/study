@@ -13,6 +13,8 @@ export type ShortVideoRow = typeof s.short_videos.$inferSelect;
 export interface ShortDetailsRow {
   readonly short: ShortRow;
   readonly request: ShortRequestRow;
+  /** The event its video answers, which is not the latest one while the short is drawn again. */
+  readonly eventId: string | null;
   readonly durationMs: bigint | null;
   readonly voiced: boolean | null;
   readonly bytes: bigint | null;
@@ -25,6 +27,9 @@ export interface NewShort {
   readonly parts: number;
   readonly pages: readonly Page[];
 }
+
+/** The video a short falls back to when drawing it again fails. */
+export type DrawnVideo = Pick<ShortVideoRow, 'event_id' | 'style'>;
 
 export interface RenderClaim {
   readonly id: ShortId;

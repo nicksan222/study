@@ -62,7 +62,7 @@ type StoredMaterial = {
 };
 
 function storeShorts(seed: SeedHarness, fixture: ShortFixture, material: StoredMaterial) {
-  const { style, language, seen = false } = fixture;
+  const { style, language } = fixture;
   const requestId = `seed/${fixture.slug}`;
   const time = seed.now - BigInt(fixture.daysAgo) * 86400n;
 
@@ -97,29 +97,35 @@ function storeShorts(seed: SeedHarness, fixture: ShortFixture, material: StoredM
         pictures: stringify(material.pictures),
         event_id: `seed/${part.name}`,
         error_kind: part.failed ?? null,
-        seen,
         created_at: time
       })
       .returning({ id: shorts.id })
       .get();
 
-    if (!part.failed) storeVideo(seed, id, part);
+    if (!part.failed) storeVideo(seed, id, style, part);
 
     seed.summary.shorts++;
   }
 }
 
-function storeVideo(seed: SeedHarness, id: typeof shorts.$inferSelect.id, part: ShortPart) {
+function storeVideo(
+  seed: SeedHarness,
+  id: typeof shorts.$inferSelect.id,
+  style: ShortFixture['style'],
+  part: ShortPart
+) {
   const { video, poster, milliseconds, voiced } = shortVideo(part);
 
   seed.db
     .insert(short_videos)
     .values({
       short_id: id,
-      video: Buffer.from(video),
-      poster: Buffer.from(poster),
+      event_id: `seed/${part.name}`,
+      style,
       duration_ms: BigInt(milliseconds),
-      voiced
+      voiced,
+      poster: Buffer.from(poster),
+      video: Buffer.from(video)
     })
     .run();
 }

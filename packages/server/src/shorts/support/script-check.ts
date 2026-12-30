@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import { shortTitleSchema } from '../entities/short.entity.ts';
+import type { ShortLanguage } from '../entities/short.entity.ts';
 import { scenePictures, scenePresets, sceneSchema } from '../scenes/support/scenes.ts';
 import type { Scene } from '../scenes/support/scenes.ts';
 import type { ShortScript } from '../shorts.service.types.ts';
+import { MOST_PARTS, partsOf } from './short-parts.ts';
 
 /** Scenes ready to draw, or what is wrong with them in words their writer can act on. */
 export type CheckedScenes =
@@ -12,7 +14,12 @@ export type CheckedScenes =
 
 /** Checks written scenes against the presets they name and the pictures they can show. */
 export class ScriptCheck {
-  constructor(private readonly pictures: number) {}
+  constructor(
+    /** The numbers of the pictures its scenes may show. */
+    private readonly pictures: readonly number[],
+    private readonly language: ShortLanguage,
+    private readonly mostScenes = Number.POSITIVE_INFINITY
+  ) {}
 
   scenes(written: readonly unknown[]): CheckedScenes {
     const scenes: Scene[] = [];
@@ -32,7 +39,18 @@ export class ScriptCheck {
   }
 
   /** Checks a whole script, so its writer hears about every problem at once. */
-  script(written: { title: string; scenes: readonly unknown[] }) {
+  script(written: {
+    title: string;
+    scenes: readonly unknown[];
+  }): { script: ShortScript; problems?: undefined } | { script?: undefined; problems: string } {
+    const { length: count } = written.scenes;
+
+    // The scenes of a script that has to be rewritten anyway are not worth correcting one by one.
+    if (count > this.mostScenes)
+      return {
+        problems: `the script has ${count} scenes; use 4 to 8, and never more than ${this.mostScenes}`
+      };
+
     const title = shortTitleSchema.safeParse(written.title);
     const { scenes, problems } = this.scenes(written.scenes);
     const found = [
@@ -43,15 +61,23 @@ export class ScriptCheck {
 
     if (!title.success || !scenes || found.length) return { problems: found.join('\n') };
 
-    return { script: { title: title.data, scenes } satisfies ShortScript };
+    const script: ShortScript = { title: title.data, scenes };
+    const { length } = partsOf(script, this.language);
+
+    if (length > MOST_PARTS)
+      return {
+        problems: `the script is too long: it would make ${length} shorts, and at most ${MOST_PARTS} are allowed`
+      };
+
+    return { script };
   }
 
   private missingPictures(scene: Scene): string[] {
     return scenePictures(scene)
-      .filter((number) => number > this.pictures)
+      .filter((number) => !this.pictures.includes(number))
       .map((number) =>
-        this.pictures
-          ? `there is no picture ${number}; the pictures are numbered 1 to ${this.pictures}`
+        this.pictures.length
+          ? `there is no picture ${number}; this short has ${this.pictures.join(', ')}`
           : `there are no pictures, so choose another scene than ${scene.scene}`
       );
   }

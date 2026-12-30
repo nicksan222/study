@@ -6,15 +6,22 @@ type ShortDetailsProps = Readonly<{
   title: string;
   /** Where a short stands in a series, such as "Part 2 of 4". */
   part?: string | undefined;
+  /** What is happening to its video, while that is worth saying. */
+  note?: string | undefined;
   children?: ReactNode;
 }>;
 
-export function ShortDetails({ title, part, children }: ShortDetailsProps) {
+export function ShortDetails({ title, part, note, children }: ShortDetailsProps) {
   return (
     <>
       <div>
         <h2 className="ui-short-title">{title}</h2>
         {part !== undefined && <p className="ui-short-part">{part}</p>}
+        {note !== undefined && (
+          <p className="ui-short-part" role="status">
+            {note}
+          </p>
+        )}
       </div>
       <div className="ui-short-actions">{children}</div>
     </>

@@ -1,28 +1,130 @@
 import { z } from 'zod';
 
-import { FRAME } from '../../drawing/support/canvas.ts';
+import { apart, FRAME } from '../../drawing/support/canvas.ts';
 import { settle } from '../../drawing/support/motion.ts';
-import { oval, rows, split } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
+import { inset, oval, polygon, rectangle, rows, split } from '../../drawing/support/outline.ts';
+import type { Box, Point } from '../../drawing/support/outline.ts';
+import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, pictureNumber, spokenList } from './define-scene.ts';
 
 const across = z.number().min(0).max(100);
 
-/** Shows a picture on a mount, as large as its proportions allow. Returns where it ended up. */
-function mounted(stage: Stage, picture: number, room: Box, tilt = 0): Box {
+/** Pictures come in any colour, so what points at them is red on white, which shows on all. */
+const POINTER = '#e0341c';
+
+/** The paper that shows around a mounted picture. */
+const MOUNT = 18;
+
+const BOTTOM = AREA.y + AREA.height / 2;
+
+/** The largest box with the proportions of the picture that fits in a room. */
+function fitted(stage: Stage, picture: number, room: Box): Box {
   const ratio = stage.proportions(picture);
-  const width = Math.min(room.width - 36, (room.height - 36) * ratio);
-  const box = { ...room, width, height: width / ratio };
+  const width = Math.min(room.width, room.height * ratio);
 
-  stage.canvas.save();
-  stage.zoom(box, 1, tilt);
-  stage.surface({ ...box, width: width + 36, height: box.height + 36 }, stage.style.sheet, true);
-  stage.picture(picture, box, { zoom: 1 });
-  stage.canvas.restore();
+  return { ...room, width, height: width / ratio };
+}
 
-  return box;
+/**
+ * Fills a box with a picture. One of quite another shape is shown whole on a darkened copy of
+ * itself, because what the narrator talks about could be in the part that is cut off.
+ */
+function framed(stage: Stage, picture: number, box: Box): void {
+  const misfit = stage.proportions(picture) / (box.width / box.height);
+
+  stage.picture(picture, box, { zoom: 1.05 });
+
+  if (misfit > 0.75 && misfit < 1.35) return;
+
+  stage.canvas.fillStyle = '#0b1020b8';
+  stage.canvas.fillRect(box.x - box.width / 2, box.y - box.height / 2, box.width, box.height);
+  stage.picture(picture, fitted(stage, picture, box), { zoom: 1 });
+}
+
+/** A ring, in the colour that points at things. */
+function ring(stage: Stage, { x, y }: Point, radius: number): void {
+  for (const [width, colour] of [
+    [20, '#ffffff'],
+    [10, POINTER]
+  ] as const) {
+    stage.canvas.strokeStyle = colour;
+    stage.canvas.lineWidth = width;
+    stage.canvas.stroke(new Path2D(oval(x, y, radius)));
+  }
+}
+
+const LENS = 165;
+
+const MAGNIFIED = 2.2;
+
+/** The beam from the ring around a detail to the lens that enlarges it. The detail stays clear. */
+function beam(stage: Stage, from: Point, to: Point, radius: number): void {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const [x, y] = [(from.y - to.y) / length, (to.x - from.x) / length];
+  const beside = (at: Point, by: number) => ({ x: at.x + x * by, y: at.y + y * by });
+
+  apart(stage.canvas, () => {
+    const everything = { ...AREA, width: FRAME.width * 2, height: FRAME.height * 2 };
+
+    stage.canvas.clip(new Path2D(rectangle(everything) + oval(from.x, from.y, radius)), 'evenodd');
+    stage.canvas.fillStyle = '#ffffff80';
+    stage.canvas.fill(
+      new Path2D(
+        polygon([beside(from, radius), beside(to, LENS), beside(to, -LENS), beside(from, -radius)])
+      )
+    );
+  });
+}
+
+/**
+ * Where a picture and the lens over it go. Under a wide picture there is room for the lens. A tall
+ * one takes all the room, and the lens covers the corner furthest from the detail.
+ */
+function detailPlaces(stage: Stage, picture: number, detail: Point) {
+  const wide = stage.proportions(picture) > 1.1;
+  const room = { ...AREA, y: wide ? 306 : 482, height: wide ? 412 : 764 };
+  const mount = fitted(stage, picture, inset(room, MOUNT));
+  const edge = AREA.width / 2 - LENS - 10;
+
+  return {
+    mount,
+    lens: {
+      x: AREA.x + (detail.x > 0.5 ? -edge : edge),
+      y: wide || detail.y <= 0.5 ? 696 : 275
+    }
+  };
+}
+
+/** Keeps a ring on its picture, just as the lens never shows anything beyond its edge. */
+const onPicture = (centre: number, length: number, share: number, radius: number) => {
+  const most = Math.max(0, length / 2 - radius);
+
+  return centre + Math.min(most, Math.max(-most, (share - 0.5) * length));
+};
+
+/** A picture on a coloured mount with its label written on it: beside a tall picture, else below. */
+function labelled(
+  stage: Stage,
+  { picture, label, box, fill, mirrored }: PictureLabel & { box: Box }
+): void {
+  const inside = inset(box, MOUNT + 4);
+  const tall = stage.proportions(picture) < 0.8;
+  const [one, other] = tall ? split(inside, 0.5, 20, 'across') : split(inside, 0.74, 14);
+  const [place, words] = tall && mirrored ? [other, one] : [one, other];
+
+  stage.surface(box, fill, true);
+  stage.words(label, words, { size: 58, on: fill });
+  framed(stage, picture, place);
+}
+
+interface PictureLabel {
+  readonly picture: number;
+  readonly label: string;
+  readonly fill: string;
+  /** Puts the picture on the right of its label. */
+  readonly mirrored: boolean;
 }
 
 export const pictures = {
@@ -30,19 +132,24 @@ export const pictures = {
     use: 'to fill the frame with one picture from the material.',
     fields: { picture: pictureNumber, title: shown(50, 'What the picture shows.') },
     draw(stage: Stage, { picture, title }) {
-      const wide = stage.proportions(picture) > 0.9;
+      const ratio = stage.proportions(picture);
+      const natural = FRAME.width / ratio;
 
-      if (wide) {
-        const [head, body] = split({ x: 360, y: 575, width: 660, height: 950 }, 0.26, 24);
+      if (ratio <= 0.9) {
+        const height = Math.min(FRAME.height, natural);
 
-        stage.display(title, head, { size: 96, sits: 'bottom' });
-        stage.picture(picture, { ...body, width: FRAME.width });
+        stage.picture(picture, { x: 360, y: height / 2, width: FRAME.width, height }, { zoom: 1 });
+        stage.card(title, { ...AREA, y: BOTTOM - 100, height: 200 }, { size: 66, align: 'center' });
 
         return;
       }
 
-      stage.picture(picture, { x: 360, y: 640, ...FRAME });
-      stage.card(title, { x: 360, y: 940, width: 600, height: 190 }, { size: 62, align: 'center' });
+      const height = Math.min(690, Math.max(430, natural));
+      const top = BOTTOM - height;
+      const head = AREA.y - AREA.height / 2;
+
+      stage.display(title, { ...AREA, y: (head + top - 40) / 2, height: top - 40 - head });
+      framed(stage, picture, { x: 360, y: top + height / 2, width: FRAME.width, height });
     }
   }),
 
@@ -55,37 +162,38 @@ export const pictures = {
       label: shown(40, 'What the detail is.')
     },
     draw(stage: Stage, { picture, x, y, label }) {
-      const box = mounted(stage, picture, { x: 360, y: 470, width: 660, height: 720 });
+      const focus = { x: x / 100, y: y / 100 };
+      const { mount, lens } = detailPlaces(stage, picture, focus);
+      const radius = LENS / MAGNIFIED;
       const at = {
-        x: box.x + (x / 100 - 0.5) * box.width,
-        y: box.y + (y / 100 - 0.5) * box.height
+        x: onPicture(mount.x, mount.width, focus.x, radius),
+        y: onPicture(mount.y, mount.height, focus.y, radius)
       };
-      const found = settle((stage.moment.time - 0.5) / 0.6);
-      const card = { x: 360, y: 950, width: 560, height: 170 };
+      const found = settle((stage.moment.time - 0.4) / 0.6);
+      const box = { ...lens, width: LENS * 2, height: LENS * 2 };
+
+      stage.surface(inset(mount, -MOUNT), stage.style.sheet, true);
+      stage.picture(picture, mount, { zoom: 1 });
 
       if (found <= 0) return;
 
-      const ring = 58 + 60 * (1 - found);
-
-      for (const [width, colour] of [
-        [18, '#ffffff'],
-        [9, '#e0341c']
-      ] as const) {
-        stage.canvas.strokeStyle = colour;
-        stage.canvas.lineWidth = width;
-        stage.canvas.stroke(new Path2D(oval(at.x, at.y, ring)));
-      }
-
-      stage.line(
-        [
-          { x: at.x, y: at.y + ring },
-          { x: at.x, y: card.y - 85 }
-        ],
-        found,
-        '#e0341c',
-        9
+      apart(stage.canvas, () => {
+        stage.canvas.globalAlpha *= found;
+        beam(stage, at, lens, radius);
+        ring(stage, at, radius * (2 - found));
+        stage.zoom(lens, 0.6 + 0.4 * found);
+        ring(stage, lens, LENS);
+        stage.canvas.clip(new Path2D(oval(lens.x, lens.y, LENS)));
+        stage.picture(picture, box, {
+          focus,
+          zoom: Math.max(1, (MAGNIFIED * Math.min(mount.width, mount.height)) / (LENS * 2))
+        });
+      });
+      stage.card(
+        label,
+        { ...AREA, y: BOTTOM - 80, height: 160 },
+        { size: 60, align: 'center', fill: stage.tint(1) }
       );
-      stage.card(label, card, { size: 56, align: 'center', fill: stage.tint(1) });
     }
   }),
 
@@ -94,25 +202,30 @@ export const pictures = {
     fields: {
       first: pictureNumber,
       second: pictureNumber,
-      first_label: shown(30, 'What the first one shows.'),
-      second_label: shown(30, 'What the second one shows.')
+      first_label: shown(24, 'What the first one shows.'),
+      second_label: shown(24, 'What the second one shows.')
     },
     draw(stage: Stage, { first, second, first_label, second_label }) {
       const sides = [
-        { picture: first, label: first_label, x: 330, y: 300, tilt: -2.5, fill: stage.tint(0) },
-        { picture: second, label: second_label, x: 390, y: 790, tilt: 2, fill: stage.tint(1) }
+        { picture: first, label: first_label, tilt: -1.2 },
+        { picture: second, label: second_label, tilt: 1.2 }
       ];
+      const places = rows(AREA, 2, 30);
 
-      for (const [index, { picture, label, x, y, tilt, fill }] of sides.entries())
-        stage.reveal(index, 2, { x, y, width: 580, height: 440 }, () => {
-          const box = mounted(stage, picture, { x, y, width: 580, height: 430 }, tilt);
+      for (const [index, { picture, label, tilt }] of sides.entries()) {
+        const box = inset(places[index]!, 4, 0);
 
-          stage.card(
+        stage.reveal(index, 2, box, () => {
+          stage.zoom(box, 1, tilt);
+          labelled(stage, {
+            picture,
             label,
-            { x: index ? 430 : 290, y: box.y + box.height / 2 + 10, width: 460, height: 116 },
-            { size: 42, align: 'center', fill }
-          );
+            box,
+            fill: stage.tint(index),
+            mirrored: index === 1
+          });
         });
+      }
     }
   }),
 
@@ -120,24 +233,27 @@ export const pictures = {
     use: 'to say several things about one picture.',
     fields: {
       picture: pictureNumber,
-      notes: spokenList({ text: shown(50, 'One thing about the picture.') }, 'The notes.')
+      notes: spokenList({ text: shown(40, 'One thing about the picture.') }, 'The notes.')
     },
-    list: { field: 'notes', most: 3 },
+    list: {
+      field: 'notes',
+      most: 3,
+      read: ({ text }) => [text]
+    },
     draw(stage: Stage, { picture, notes }) {
-      stage.picture(picture, { x: 360, y: 270, width: FRAME.width, height: 540 });
+      framed(stage, picture, { x: 360, y: 255, width: FRAME.width, height: 510 });
 
-      const places = rows({ x: 360, y: 815, width: 616, height: 480 }, notes.length, 20, 150);
+      const places = rows({ ...AREA, y: 797, height: 506 }, notes.length, 16, 200);
 
       for (const [index, { text }] of notes.entries()) {
         const box = places[index]!;
+        const [side, rest] = split(box, 0.16, 26, 'across');
+        const number = stage.moment.first + index;
 
-        stage.reveal(index, notes.length, box, () =>
-          stage.card(text, box, {
-            size: 48,
-            align: 'left',
-            fill: stage.tint(stage.moment.first + index)
-          })
-        );
+        stage.reveal(index, notes.length, box, () => {
+          stage.badge(String(number + 1), side, stage.tint(number), 92);
+          stage.words(text, rest, { size: 58, align: 'left' });
+        });
       }
     }
   })

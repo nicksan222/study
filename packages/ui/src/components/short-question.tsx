@@ -10,7 +10,10 @@ type ShortQuestionCardProps = Readonly<{
   labels: Readonly<{ right: string; wrong: string }>;
 }>;
 
-/** One tap answers it, and the right option shows at once. */
+/**
+ * One tap answers it, and the right option shows at once. The options stay focusable afterwards, so
+ * answering by keyboard keeps its place.
+ */
 export function ShortQuestionCard({
   heading,
   question,
@@ -32,8 +35,8 @@ export function ShortQuestionCard({
               type="button"
               aria-pressed={index === chosen}
               data-mark={answered ? markOf(index, chosen, answer) : undefined}
-              disabled={answered}
-              onClick={() => setChosen(index)}
+              aria-disabled={answered}
+              onClick={() => setChosen(chosen ?? index)}
             >
               <span>{option}</span>
               {answered && index === answer && <CompletedIcon aria-hidden />}

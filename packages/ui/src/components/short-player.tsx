@@ -11,6 +11,8 @@ type ShortPlayerProps = Readonly<{
   src: string | undefined;
   poster: string | undefined;
   active: boolean;
+  /** Holds the video where it is, such as while a dialog covers it. */
+  paused: boolean;
   muted: boolean;
   /** Whether the video has any sound to turn off. */
   voiced: boolean;
@@ -23,13 +25,12 @@ type ShortPlayerProps = Readonly<{
     soundOff: string;
   }>;
   onMutedChange: (muted: boolean) => void;
-  onFinished: () => void;
 }>;
 
 /** Plays while its slide fills the feed, and goes back to the start when it leaves. */
 export function ShortPlayer(props: ShortPlayerProps) {
-  const { src, poster, active, muted, voiced, labels, onMutedChange, onFinished } = props;
-  const { video, start, seek } = usePlaybackWhileActive({ src, active, onMutedChange });
+  const { src, poster, active, paused, muted, voiced, labels, onMutedChange } = props;
+  const { video, start, seek } = usePlaybackWhileActive({ src, active, paused, onMutedChange });
   const [playback, setPlayback] = useState<Playback>('paused');
 
   const toggle = () => {
@@ -49,10 +50,7 @@ export function ShortPlayer(props: ShortPlayerProps) {
         preload="auto"
         onPlay={() => setPlayback('playing')}
         onPause={() => setPlayback('paused')}
-        onEnded={() => {
-          setPlayback('ended');
-          onFinished();
-        }}
+        onEnded={() => setPlayback('ended')}
       />
       <button
         type="button"
@@ -157,9 +155,11 @@ function clock(seconds: number) {
 function usePlaybackWhileActive({
   src,
   active,
+  paused,
   onMutedChange
-}: Pick<ShortPlayerProps, 'src' | 'active' | 'onMutedChange'>) {
+}: Pick<ShortPlayerProps, 'src' | 'active' | 'paused' | 'onMutedChange'>) {
   const video = useRef<HTMLVideoElement>(null);
+  const playWhenUncovered = useRef(false);
 
   const start = () => {
     if (video.current) void play(video.current, onMutedChange);
@@ -169,7 +169,14 @@ function usePlaybackWhileActive({
     if (video.current) video.current.currentTime = seconds;
   };
 
-  const startWhenShown = useEffectEvent(start);
+  const startWhenShown = useEffectEvent(() => {
+    if (prefersStillness()) return;
+
+    if (paused) playWhenUncovered.current = true;
+    else start();
+  });
+
+  const startAgain = useEffectEvent(start);
 
   useEffect(() => {
     const element = video.current;
@@ -177,7 +184,7 @@ function usePlaybackWhileActive({
     if (element === null || src === undefined) return;
 
     if (active) {
-      if (!prefersStillness()) startWhenShown();
+      startWhenShown();
 
       return;
     }
@@ -185,6 +192,22 @@ function usePlaybackWhileActive({
     element.pause();
     element.currentTime = 0;
   }, [src, active]);
+
+  useEffect(() => {
+    const element = video.current;
+
+    if (!paused || element === null) return;
+
+    if (!element.paused) playWhenUncovered.current = true;
+
+    element.pause();
+
+    return () => {
+      if (playWhenUncovered.current) startAgain();
+
+      playWhenUncovered.current = false;
+    };
+  }, [paused]);
 
   return { video, start, seek };
 }

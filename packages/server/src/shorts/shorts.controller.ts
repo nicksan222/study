@@ -55,10 +55,6 @@ export class ShortsController implements ContractImplementation<'shorts'> {
     return this.shorts.retry(requestId);
   }
 
-  markSeen(@Input() { id }: ShortKey) {
-    return this.shorts.markSeen(id);
-  }
-
   delete(@Input() { id }: ShortKey) {
     return this.shorts.delete(id);
   }

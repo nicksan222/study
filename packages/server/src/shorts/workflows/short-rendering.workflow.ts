@@ -33,7 +33,7 @@ export class ShortRenderingWorkflow implements WorkflowRunner<OutboxInput, void>
       .step('render', async (step) =>
         outcome(
           () =>
-            this.work.run(event.requestId, step.signal, async (signal) =>
+            this.work.run([event.requestId, event.shortId], step.signal, async (signal) =>
               this.render(ctx, claim, { ...step, signal })
             ),
           step.signal

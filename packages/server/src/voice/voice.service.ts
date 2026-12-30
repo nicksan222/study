@@ -14,6 +14,7 @@ import {
 } from './strategies/speech-recognition.strategy.ts';
 import { ModelInstallation } from './support/model-installation.ts';
 import { ModelOwner } from './support/model-owner.ts';
+import { withinTime } from './support/time-limit.ts';
 
 /** Recognition that has not finished in this time is stopped. */
 const recognitionTimeoutMs = 120_000;
@@ -48,20 +49,17 @@ export class VoiceService extends ModelOwner {
       if ((await models.status()).state !== 'ready') throw featureErrors.modelUnavailable();
 
       const { filterSilence, denoise } = await this.settings.voiceSettings();
-      const timeout = AbortSignal.timeout(recognitionTimeoutMs);
+      const input = this.strategy.input(
+        { samples, filterSilence, denoise: denoise ?? false },
+        (index) => models.path(index)
+      );
 
-      try {
-        return await this.speech.transcribe(
-          this.strategy.input({ samples, filterSilence, denoise: denoise ?? false }, (index) =>
-            models.path(index)
-          ),
-          AbortSignal.any([cancellation, timeout])
-        );
-      } catch (error) {
-        if (timeout.aborted) throw featureErrors.cancelled();
-
-        throw error;
-      }
+      return withinTime(
+        recognitionTimeoutMs,
+        cancellation,
+        async (stop) => this.speech.transcribe(input, stop),
+        featureErrors.cancelled
+      );
     }, signal);
   }
 }

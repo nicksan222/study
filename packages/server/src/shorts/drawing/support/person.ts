@@ -12,6 +12,8 @@ type Hair = 'short' | 'bob' | 'bun' | 'curls' | 'bald' | 'scarf';
 
 interface Look {
   readonly skin: string;
+  /** The colour of the eyes and mouth, when the usual one is hard to see on this skin. */
+  readonly features?: string;
   readonly hair: Hair;
   readonly colour: string;
   readonly glasses?: boolean;
@@ -24,7 +26,7 @@ const cast: readonly [Look, ...Look[]] = [
   { skin: '#f0c19c', hair: 'bun', colour: '#a3482a', glasses: true, tint: 2 },
   { skin: '#c98d62', hair: 'short', colour: '#2b2430', tint: 0 },
   { skin: '#f3cfb1', hair: 'bob', colour: '#e0b04c', tint: 3 },
-  { skin: '#6b4230', hair: 'bald', colour: '#241a1e', glasses: true, tint: 0 },
+  { skin: '#6b4230', features: '#1b0f0b', hair: 'bald', colour: '#241a1e', glasses: true, tint: 0 },
   { skin: '#deac82', hair: 'scarf', colour: '#c2477a', tint: 2 }
 ];
 
@@ -240,7 +242,7 @@ function drawFace(stage: Stage, person: Look, options: PersonOptions): void {
   const { canvas, moment, style, ground } = stage;
   const { mood = 'happy', look = 0, talking = false } = options;
   const lines = style.technique === 'chalk' || style.technique === 'draft';
-  const colour = lines ? ground.ink : person.skin === '#6b4230' ? '#1b0f0b' : '#2b1a1c';
+  const colour = lines ? ground.ink : (person.features ?? '#2b1a1c');
   const shift = look * 12;
   const blinking = (moment.time + options.who * 1.3) % 3.4 < 0.12;
 

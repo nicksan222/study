@@ -13,9 +13,10 @@ export const short_requests = defineTable({
   'short_requests',
   {
     id: text().primaryKey(),
+    /** Shorts outlive their project, as other library material does. */
     project_id: integer()
       .$type<ProjectId>()
-      .references(() => projects.id, { onDelete: 'cascade' }),
+      .references(() => projects.id, { onDelete: 'set null' }),
     topic: text().notNull(),
     /** The exact study inputs, encoded with their integer ids. */
     inputs: text().notNull(),
@@ -28,6 +29,7 @@ export const short_requests = defineTable({
   },
   (t) => [
     index('short_requests_created').on(t.created_at),
+    index('short_requests_project').on(t.project_id),
     check('short_requests_inputs_check', sql`json_valid(${t.inputs})`)
   ]
 );

@@ -17,6 +17,10 @@ export function unavailable() {
   return new StudyError('unsupported', 'This device cannot make videos');
 }
 
+export function fontMissing(family: string) {
+  return new StudyError('internal', `The font ${family} could not be loaded`);
+}
+
 export function cancelled() {
   return new StudyError('cancelled', 'The work was cancelled');
 }

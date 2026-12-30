@@ -22,7 +22,10 @@ type ShortsFeedProps = Readonly<{
   labels: Readonly<{ previous: string; next: string }>;
 }>;
 
-/** One slide fills the feed at a time, and scrolling settles on the nearest. */
+/**
+ * One slide fills the feed at a time, and scrolling settles on the nearest. Only the controls of
+ * that slide can be reached.
+ */
 export function ShortsFeed({ label, slides, active, onActiveChange, labels }: ShortsFeedProps) {
   const feed = useRef<HTMLDivElement>(null);
 
@@ -45,21 +48,6 @@ export function ShortsFeed({ label, slides, active, onActiveChange, labels }: Sh
 
   return (
     <div className="ui-shorts">
-      <FeedRegion ref={feed} aria-label={label} onKeyDown={handleKey}>
-        {slides.map((slide, index) => (
-          <article
-            key={slide.id}
-            className="ui-shorts-slide"
-            data-slide={slide.id}
-            aria-label={slide.label}
-            aria-posinset={index + 1}
-            aria-setsize={slides.length}
-          >
-            <div className="ui-shorts-stage">{slide.stage}</div>
-            <div className="ui-shorts-details">{slide.details}</div>
-          </article>
-        ))}
-      </FeedRegion>
       <div className="ui-shorts-steps">
         <IconButton
           label={labels.previous}
@@ -80,6 +68,25 @@ export function ShortsFeed({ label, slides, active, onActiveChange, labels }: Sh
           <MoveDownIcon />
         </IconButton>
       </div>
+      <FeedRegion ref={feed} aria-label={label} onKeyDown={handleKey}>
+        {slides.map((slide, index) => (
+          <article
+            key={slide.id}
+            className="ui-shorts-slide"
+            data-slide={slide.id}
+            aria-label={slide.label}
+            aria-posinset={index + 1}
+            aria-setsize={slides.length}
+          >
+            <div className="ui-shorts-stage" inert={index !== position}>
+              {slide.stage}
+            </div>
+            <div className="ui-shorts-details" inert={index !== position}>
+              {slide.details}
+            </div>
+          </article>
+        ))}
+      </FeedRegion>
     </div>
   );
 }

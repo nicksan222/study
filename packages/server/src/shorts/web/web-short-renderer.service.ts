@@ -37,7 +37,12 @@ export class WebShortRenderer extends ShortRenderer {
 
     if (!codec) throw unavailable();
 
-    await (this.fonts ??= loadFonts());
+    await (this.fonts ??= loadFonts().catch((error) => {
+      // The next video asks for them again, once the network is back.
+      this.fonts = undefined;
+
+      throw error;
+    }));
 
     const { timeline } = recipe;
     const canvas = new OffscreenCanvas(FRAME.width, FRAME.height);

@@ -5,8 +5,10 @@ import {
   desc,
   eq,
   getTableColumns,
+  getTableName,
   isNotNull,
   lt,
+  ne,
   notExists,
   or,
   sql
@@ -20,6 +22,7 @@ import { short_requests, short_videos, shorts } from '#schema';
 import type { ShortsPageInput } from './dto/shorts.dto.ts';
 import type { ShortsStorage } from './entities/short.entity.ts';
 import type {
+  DrawnVideo,
   RenderClaim,
   ShortDetailsRow,
   ShortRequestRow,
@@ -32,6 +35,7 @@ const storedBytes = sql<bigint>`length(${short_videos.video}) + length(${short_v
 const details = {
   short: getTableColumns(shorts),
   request: getTableColumns(short_requests),
+  eventId: short_videos.event_id,
   durationMs: short_videos.duration_ms,
   voiced: short_videos.voiced,
   bytes: sql<bigint | null>`${storedBytes}`.mapWith(BigInt)
@@ -61,12 +65,6 @@ export class ShortsRepository {
       .where(or(isNotNull(short_requests.error_kind), notExists(written)))
       .orderBy(desc(short_requests.created_at), asc(short_requests.id))
       .all();
-  }
-
-  async requestIds(tx: Transaction): Promise<string[]> {
-    const requests = await tx.select({ id: short_requests.id }).from(short_requests).all();
-
-    return requests.map(({ id }) => id);
   }
 
   async restartRequest(tx: Transaction, id: string, eventId: string): Promise<void> {
@@ -100,15 +98,32 @@ export class ShortsRepository {
     return deleted !== undefined;
   }
 
-  async insertShort(tx: Transaction, row: Omit<ShortRow, 'id' | 'error_kind' | 'seen'>) {
+  /** Deletes every request and short as if there had never been one, the count of ids included. */
+  async deleteEverything(tx: Transaction): Promise<void> {
+    await tx.delete(short_requests).run();
+    await tx.run(sql`DELETE FROM sqlite_sequence WHERE name = ${getTableName(shorts)}`);
+  }
+
+  /** Whether any request is left, and with it any short. */
+  async isEmpty(tx: Transaction): Promise<boolean> {
+    return (await tx.$count(short_requests)) === 0;
+  }
+
+  async insertShort(tx: Transaction, row: Omit<ShortRow, 'id' | 'error_kind'>) {
     return tx.insert(shorts).values(row).returning({ id: shorts.id }).get();
   }
 
-  async hasShorts(tx: Transaction, requestId: string): Promise<boolean> {
+  /** Whether a request has shorts, `except` the one given. */
+  async hasShorts(tx: Transaction, requestId: string, except?: ShortId): Promise<boolean> {
     const found = await tx
       .select({ id: shorts.id })
       .from(shorts)
-      .where(eq(shorts.request_id, requestId))
+      .where(
+        and(
+          eq(shorts.request_id, requestId),
+          except === undefined ? undefined : ne(shorts.id, except)
+        )
+      )
       .limit(1)
       .get();
 
@@ -148,7 +163,7 @@ export class ShortsRepository {
   async updateShort(
     tx: Transaction,
     id: ShortId,
-    values: Partial<Pick<ShortRow, 'style' | 'event_id' | 'error_kind' | 'seen'>>
+    values: Partial<Pick<ShortRow, 'style' | 'event_id' | 'error_kind'>>
   ): Promise<void> {
     await tx.update(shorts).set(values).where(eq(shorts.id, id)).run();
   }
@@ -185,8 +200,13 @@ export class ShortsRepository {
       .run();
   }
 
-  async deleteVideo(tx: Transaction, id: ShortId): Promise<void> {
-    await tx.delete(short_videos).where(eq(short_videos.short_id, id)).run();
+  /** What the stored video of a short was drawn for, if it has one. */
+  async drawn(tx: Transaction, id: ShortId): Promise<DrawnVideo | undefined> {
+    return tx
+      .select({ event_id: short_videos.event_id, style: short_videos.style })
+      .from(short_videos)
+      .where(eq(short_videos.short_id, id))
+      .get();
   }
 
   async storage(tx: Transaction): Promise<ShortsStorage> {

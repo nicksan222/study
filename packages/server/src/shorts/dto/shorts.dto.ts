@@ -21,7 +21,7 @@ export const composeShortInputSchema = z.object({
   inputs: shortRequestShape.inputs.optional(),
   /** Image sources that scenes refer to by number, counted from 1. */
   pictures: z.array(sourceIdSchema).max(50).optional(),
-  /** Scenes as `guide` describes them. The pipe checks each against its preset. */
+  /** Scenes as `guide` describes them. `ShortsService.compose` checks each against its preset. */
   scenes: z
     .array(z.looseObject({ scene: z.string(), say: z.string() }))
     .min(1)

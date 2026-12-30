@@ -1,13 +1,13 @@
 import type { ProjectId, Short, ShortId } from '@study/server/api';
 import { useAttachmentPreviewUrl } from '@study/ui';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 
 const PAGE_SIZE = 30;
 
-const VIDEO_KEPT_MS = 30_000;
+/** A drawing is up to megabytes, so it leaves memory soon after its slide does. */
+const DRAWING_KEPT_MS = 30_000;
 
 export function useShorts(projectId: ProjectId | undefined) {
   return useInfiniteQuery(
@@ -21,10 +21,11 @@ export function useShorts(projectId: ProjectId | undefined) {
 
 /** Topics still being written, and those that could not be. */
 export function useShortRequests(projectId: ProjectId | undefined) {
-  const requests = useQuery(orpc.shorts.requests.queryOptions());
-
-  return (requests.data ?? []).filter(
-    (request) => projectId === undefined || request.projectId === projectId
+  return useQuery(
+    orpc.shorts.requests.queryOptions({
+      select: (requests) =>
+        requests.filter((request) => projectId === undefined || request.projectId === projectId)
+    })
   );
 }
 
@@ -40,8 +41,6 @@ export const useRedrawShort = () => useMutation(orpc.shorts.redraw.mutationOptio
 
 export const useDeleteShort = () => useMutation(orpc.shorts.delete.mutationOptions());
 
-export const useMarkSeen = () => useMutation(orpc.shorts.markSeen.mutationOptions());
-
 export function useShortRequestControls() {
   return {
     retry: useMutation(orpc.shorts.retry.mutationOptions()),
@@ -49,37 +48,37 @@ export function useShortRequestControls() {
   };
 }
 
+export function useShortVideo(short: Short) {
+  const { data, isError, refetch } = useQuery({
+    queryKey: ['short-video', ...drawingKey(short)],
+    queryFn: async () => fileOf(await orpc.shorts.video.call({ id: short.id }), 'video/mp4'),
+    staleTime: Infinity,
+    gcTime: DRAWING_KEPT_MS
+  });
+
+  return { url: useAttachmentPreviewUrl(data), isError, refetch };
+}
+
+export function useShortPoster(short: Short) {
+  const { data } = useQuery({
+    queryKey: ['short-poster', ...drawingKey(short)],
+    queryFn: async () => fileOf(await orpc.shorts.poster.call({ id: short.id }), 'image/jpeg'),
+    staleTime: Infinity,
+    gcTime: DRAWING_KEPT_MS
+  });
+
+  return useAttachmentPreviewUrl(data);
+}
+
 /**
  * Keyed by the drawing rather than by the procedure: every other change to shorts refreshes the
- * procedure's reads, which would send a playing video back to its start.
+ * procedure's reads, which would send a playing video back to its start. A short's style is not
+ * part of it, since that changes when a new drawing starts and its files only when it ends.
  */
-export function useShortVideo(short: Short, wanted: boolean) {
-  const video = useQuery({
-    queryKey: ['short-video', ...drawingKey(short)],
-    queryFn: () => orpc.shorts.video.call({ id: short.id }),
-    enabled: wanted,
-    staleTime: Infinity,
-    gcTime: VIDEO_KEPT_MS
-  });
+const drawingKey = (short: Short) => [
+  String(short.id),
+  String(short.bytes),
+  String(short.durationMs)
+];
 
-  return { ...video, url: useObjectUrl(video.data, 'video/mp4') };
-}
-
-export function useShortPoster(short: Short, wanted: boolean) {
-  const poster = useQuery({
-    queryKey: ['short-poster', ...drawingKey(short)],
-    queryFn: () => orpc.shorts.poster.call({ id: short.id }),
-    enabled: wanted,
-    staleTime: Infinity
-  });
-
-  return useObjectUrl(poster.data, 'image/jpeg');
-}
-
-const drawingKey = (short: Short) => [String(short.id), short.style, String(short.bytes)];
-
-function useObjectUrl(bytes: Uint8Array | undefined, type: string) {
-  const file = useMemo(() => bytes && new Blob([new Uint8Array(bytes)], { type }), [bytes, type]);
-
-  return useAttachmentPreviewUrl(file);
-}
+const fileOf = (bytes: Uint8Array, type: string) => new Blob([new Uint8Array(bytes)], { type });

@@ -26,7 +26,8 @@ material; do not substitute a fake server to claim end-to-end coverage.
 through Vite. Restart the launcher to load backend source changes. Development data
 lives in `target/web/study.sqlite`. Point `STUDY_DATABASE` at a disposable path before
 running `bun run seed`. After changing a demo short, redraw its committed video with
-`bun run seed:shorts --voice=<directory of the installed voice>`.
+`bun run seed:shorts --voice=<directory of the installed voice>`. After changing how scenes or
+styles are drawn, add `--all`: such a change does not mark the committed videos as out of date.
 
 ## Native checks are the exception
 

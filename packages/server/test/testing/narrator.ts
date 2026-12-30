@@ -29,7 +29,10 @@ export const serveVoice = () => Promise.resolve(new Response(voiceBytes));
 export class ScriptedNarrator extends SpeechSynthesisService {
   readonly requests: Pick<SynthesisInput, 'lines' | 'language'>[] = [];
 
-  async speak({ lines, language }: SynthesisInput): Promise<readonly SpokenLine[]> {
+  async speak(
+    { lines, language }: SynthesisInput,
+    _cancellation: AbortSignal
+  ): Promise<readonly SpokenLine[]> {
     this.requests.push({ lines, language });
 
     return lines.map(() => ({

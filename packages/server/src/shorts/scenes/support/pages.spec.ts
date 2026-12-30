@@ -1,8 +1,10 @@
 import { expect, it } from 'vite-plus/test';
 
+import { exampleScenes } from '#test/short-scenes';
+
 import { createTimeline, readingSeconds } from '../../drawing/support/timeline.ts';
 import { pagesOf, splitIntoParts } from './pages.ts';
-import { sceneSchema } from './scenes.ts';
+import { presetOf, sceneSchema } from './scenes.ts';
 import type { Scene } from './scenes.ts';
 
 const vocabulary = (count: number): Scene => ({
@@ -69,6 +71,55 @@ it('says the line written for an entry in place of its text', () => {
   expect(page?.lines).toEqual(['Two things matter.', 'Nothing is faster.', 'It bends.']);
 });
 
+const examples = (name: Scene['scene']) => exampleScenes.en.filter(({ scene }) => scene === name);
+
+it('reads only what an entry shows, never the names of its options', () => {
+  for (const page of pagesOf(exampleScenes.en)) {
+    const { list } = presetOf(page.scene);
+
+    if (!list) continue;
+
+    const spoken = page.lines.join(' ');
+
+    expect(spoken).not.toMatch(/\b(true|false|undefined)\b|\.\./);
+    expect(spoken).not.toMatch(/(^|\. )(first|second|[a-z]+-[a-z]+)\./);
+  }
+
+  expect(examples('dialogue').flatMap((scene) => pagesOf([scene])[0]!.lines)).not.toContain(
+    expect.stringMatching(/^(first|second)\b/)
+  );
+});
+
+it.each([
+  ['english', 'Wrong: It is a gas.'],
+  ['italian', 'Sbagliato: It is a gas.']
+] as const)('says in %s that a wrong entry of a checklist is wrong', (language, line) => {
+  const scene = sceneSchema.parse({
+    scene: 'checklist',
+    say: 'What is glass?',
+    title: 'Glass',
+    items: [
+      { text: 'It is a solid', good: true },
+      { text: 'It is a gas', good: false }
+    ]
+  });
+
+  expect(pagesOf([scene], language)[0]?.lines).toEqual(['What is glass?', 'It is a solid.', line]);
+});
+
+it('does not end a sentence twice', () => {
+  const [page] = pagesOf([
+    {
+      scene: 'key_points',
+      say: 'Look.',
+      title: 'Light',
+      points: [{ text: 'Is it fast?' }, { text: '光は速い。' }]
+    }
+  ]);
+
+  expect(page?.lines).toEqual(['Look.', 'Is it fast?', '光は速い。']);
+});
+
 it('keeps short material in one short', () => {
   expect(
     splitIntoParts(pagesOf([vocabulary(3), takeaway]), readingSeconds, chapterOf)
@@ -91,6 +142,38 @@ it('splits the longest list a writer can give into shorts that each say where th
     const { duration } = createTimeline('notebook', pages);
 
     expect(duration).toBeGreaterThan(20);
-    expect(duration).toBeLessThan(65);
+    expect(duration).toBeLessThanOrEqual(45);
   }
+});
+
+it('keeps to the promised length when every line is as long as it may be', () => {
+  const points = Array.from({ length: 12 }, () => ({
+    text: 'It matters',
+    say: 'A long line about it. '.repeat(8).slice(0, 160)
+  }));
+  const list = sceneSchema.parse({
+    scene: 'key_points',
+    say: 'An opening. '.repeat(20).trim(),
+    title: 'Points',
+    points
+  });
+  const parts = splitIntoParts(pagesOf([list, takeaway]), readingSeconds, chapterOf);
+
+  for (const pages of parts)
+    expect(createTimeline('notebook', pages).duration).toBeLessThanOrEqual(45);
+});
+
+it('never splits a picture that needs all of its entries', () => {
+  const stages = Array.from({ length: 5 }, () => ({
+    name: 'Water rises',
+    say: 'It rises into the air above the wide and salty sea and so on.'.slice(0, 60)
+  }));
+  const cycle = sceneSchema.parse({
+    scene: 'cycle',
+    say: 'Water goes round. '.repeat(13).trim(),
+    title: 'Water',
+    stages
+  });
+
+  expect(pagesOf([cycle])).toHaveLength(1);
 });

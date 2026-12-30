@@ -66,6 +66,7 @@
 
 .ui-shorts-steps {
   position: absolute;
+  z-index: 1;
   inset-block-start: 50%;
   inset-inline-end: 1.25rem;
   display: flex;
@@ -251,7 +252,7 @@
   cursor: pointer;
 }
 
-.ui-short-question li button:hover:enabled {
+.ui-short-question li button:not([aria-disabled='true']):hover {
   background: var(--accent);
 }
 
@@ -260,7 +261,7 @@
   outline-offset: 2px;
 }
 
-.ui-short-question li button:disabled {
+.ui-short-question li button[aria-disabled='true'] {
   cursor: default;
 }
 

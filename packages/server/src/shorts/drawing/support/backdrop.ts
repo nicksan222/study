@@ -18,20 +18,24 @@ export function drawBackdrop(canvas: Canvas2D, style: Style, index: number, time
   settings[style.technique](canvas, ground, index, time);
 }
 
+/** Draws what is around a scene and stays in front of shapes that run off the edge. */
+export function drawSurround(canvas: Canvas2D, style: Style): void {
+  if (style.technique === 'chalk') drawBoardFrame(canvas);
+}
+
 const settings: Record<
   Technique,
   (canvas: Canvas2D, ground: Ground, index: number, time: number) => void
 > = {
   paper(canvas, ground, index, time) {
     const [far, middle, near] = ground.land!;
-    const night = index % 3 === 2;
 
     drawSky(canvas, ground, index, time);
     // Nearer layers drift further, which gives the paper its depth.
     drawRidge(canvas, far, { base: 1108, swell: 36, phase: index * 1.7 + time * 0.02 });
     drawRidge(canvas, middle, { base: 1150, swell: 26, phase: index * 2.9 + 2 + time * 0.04 });
 
-    if (!night) drawTrees(canvas, near, index);
+    if (!ground.night) drawTrees(canvas, near, index);
 
     drawRidge(canvas, near, { base: 1196, swell: 18, phase: index * 0.8 + 4 + time * 0.06 });
   },
@@ -54,8 +58,6 @@ const settings: Record<
 
     for (let grain = 0; grain < 260; grain++)
       canvas.fillRect(scatter(grain) * width, scatter(grain * 7 + 3) * height, 2, 2);
-
-    drawBoardFrame(canvas);
   },
   flat(canvas, ground, index, time) {
     // One large shape that leaves the frame, in a slightly different tone of the background.
@@ -134,7 +136,7 @@ function drawBoardFrame(canvas: Canvas2D): void {
 function drawSky(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
   const x = [560, 170, 540][index % 3]!;
 
-  if (index % 3 === 2) {
+  if (ground.night) {
     canvas.fillStyle = `${ground.ink}cc`;
 
     for (let star = 0; star < 46; star++) {
@@ -146,7 +148,7 @@ function drawSky(canvas: Canvas2D, ground: Ground, index: number, time: number):
     }
   }
 
-  canvas.fillStyle = `${ground.ink === '#fff4d6' ? '#fff4d6' : '#ffffff'}2e`;
+  canvas.fillStyle = `${ground.night ? ground.ink : '#ffffff'}2e`;
 
   for (const radius of [330, 240, 150]) canvas.fill(new Path2D(oval(x, 800 - time * 3, radius)));
 }

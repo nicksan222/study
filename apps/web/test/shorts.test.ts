@@ -1,4 +1,5 @@
 import { expect, test } from 'playwright/test';
+import type { Locator } from 'playwright/test';
 
 import { askAssistant, routeProvider, signIn } from './assistant';
 import { copy, finishSetup } from './setup';
@@ -16,6 +17,16 @@ await study.shorts.compose({
 return 'project ' + projectId;`;
 
 const createdProject = /project ([\w-]+)/;
+
+/** How many colours the shown frame has; a video that was never drawn on has one or two. */
+const coloursIn = (video: Locator) =>
+  video.evaluate((element: HTMLVideoElement) => {
+    const context = new OffscreenCanvas(90, 160).getContext('2d')!;
+
+    context.drawImage(element, 0, 0, 90, 160);
+
+    return new Set(new Uint32Array(context.getImageData(0, 0, 90, 160).data.buffer)).size;
+  });
 
 test('The browser draws a short on its own and plays it after a reload', async ({
   page,
@@ -38,6 +49,7 @@ test('The browser draws a short on its own and plays it after a reload', async (
   await expect(video).toHaveJSProperty('readyState', 4, { timeout: 60_000 });
   await expect(video).toHaveJSProperty('videoWidth', 720);
   await expect(video).toHaveJSProperty('videoHeight', 1280);
+  await expect.poll(() => coloursIn(video)).toBeGreaterThan(20);
 
   await page.reload();
   await expect(video).toHaveJSProperty('readyState', 4);

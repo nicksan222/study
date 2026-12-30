@@ -448,6 +448,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
               sql`(${workflow_instances.lease_until} IS NULL OR ${workflow_instances.lease_until} < ${request.now})`
             )
           )
+          .orderBy(sql`rowid`)
           .all()
       )
         .map((row) => ({ instance: instance(row) }))
@@ -456,8 +457,8 @@ export class SqliteWorkflowStore implements WorkflowStore {
           (a, b) =>
             a.instance.priority - b.instance.priority ||
             a.instance.wakeAt! - b.instance.wakeAt! ||
-            a.instance.createdAt - b.instance.createdAt ||
-            compare(a.instance.id, b.instance.id)
+            // Runs created in the same moment keep the order they were created in.
+            a.instance.createdAt - b.instance.createdAt
         );
       const due = await this.pick(tx, request, candidates);
 

@@ -134,7 +134,7 @@ export const english = Object.freeze({
   SyncLastSynced: 'Last synced {time}',
   SyncPushed: 'Library uploaded.',
   SyncPulled:
-    'A newer library was downloaded. Restart Study to use it, then connect accounts such as ChatGPT again.',
+    'A newer library was downloaded. Restart Study to use it, then connect accounts such as ChatGPT again. Shorts are not synced, so those on this device are removed at the restart.',
   SyncNothing: 'Already up to date.',
   SyncConflict:
     'This library and the cloud copy both changed since they last matched. Nothing was transferred.',
@@ -155,7 +155,7 @@ export const english = Object.freeze({
   SyncUseCloud: 'Use cloud copy',
   SyncUseCloudTitle: 'Replace this library with the cloud copy?',
   SyncUseCloudWarning:
-    'Changes made on this device since it last synced are replaced when Study restarts. The replaced library is kept as a recovery copy in Data & backups until you discard it. Accounts signed in on this device, such as ChatGPT, are signed out and must be connected again.',
+    'Changes made on this device since it last synced are replaced when Study restarts, and all shorts on this device are removed. The replaced library is kept as a recovery copy in Data & backups until you discard it. Accounts signed in on this device, such as ChatGPT, are signed out and must be connected again.',
   SyncKeepLocal: 'Keep this library',
   SyncKeepLocalTitle: 'Replace the cloud copy with this library?',
   SyncKeepLocalWarning:
@@ -905,9 +905,9 @@ export const english = Object.freeze({
     'The result isn’t confirmed yet. Refresh to check saved backups and restore status before continuing.',
   DataAcknowledge: 'I’ve checked the result',
   DataRestoreWarning:
-    'Restoring replaces all application content. Credentials are excluded and background work is preserved. Restart and sign-in are required. Backups retain deleted content and history; restoring can bring them back. No restart happens from this screen.',
+    'Restoring replaces all application content and removes all shorts on this device, which backups do not contain. Credentials are excluded and background work is preserved. Restart and sign-in are required. Backups retain deleted content and history; restoring can bring them back. No restart happens from this screen.',
   DataRestoreReloadWarning:
-    'Restoring replaces all application content. Credentials are excluded and background work is preserved. You will need to reload Study and sign in again. Backups retain deleted content and history; restoring can bring them back. Nothing is replaced until you reload Study.',
+    'Restoring replaces all application content and removes all shorts on this device, which backups do not contain. Credentials are excluded and background work is preserved. You will need to reload Study and sign in again. Backups retain deleted content and history; restoring can bring them back. Nothing is replaced until you reload Study.',
   DataBlocked:
     'Restore is blocked by current deletion or history barriers. This screen cannot bypass them.',
   DataRecoveryBlocked: 'Remove the recovery copy before restoring another backup.',
@@ -2064,6 +2064,7 @@ export const english = Object.freeze({
   PracticeRateCard: 'Rate card',
   // Shorts
   ShortsChapter: 'Part {part} of {parts}: {title}',
+  ShortsWrongEntry: 'Wrong: {entry}',
   Shorts: 'Shorts',
   ShortsHelp: 'Tall videos to study while you scroll',
   ShortsOpen: 'Watch your shorts',
@@ -2111,10 +2112,13 @@ export const english = Object.freeze({
   ShortsDrawingBody: 'It plays here as soon as it is ready. You can keep scrolling.',
   ShortsDrawingFailed: 'This short could not be drawn',
   ShortsDrawAgain: 'Draw again',
+  ShortsRedrawing: 'Drawing it again. The earlier video plays until then.',
+  ShortsRedrawFailed: 'The new drawing failed, so this is still the earlier video.',
+  ShortsOlderError: 'Your older shorts could not be loaded',
   ShortsVideoError: 'This video could not be loaded',
   ShortsQuestion: 'Quick question',
   ShortsQuestionRight: "That's right.",
-  ShortsQuestionWrong: 'Not this one. The right answer is marked.',
+  ShortsQuestionWrong: 'Not this one. The answer is “{answer}”.',
   ShortsAbout: 'About this short',
   ShortsSpoken: 'What it says',
   ShortsSources: 'Made from',

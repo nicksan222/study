@@ -6,7 +6,7 @@ import { parseStored } from '#core/workflows';
 import { shortRequestSchema, shortSchema } from '../entities/short.entity.ts';
 import type { Short, ShortQuestion, ShortRequest } from '../entities/short.entity.ts';
 import type { Page } from '../scenes/support/pages.ts';
-import type { ShortDetailsRow, ShortRequestRow } from '../shorts.repository.types.ts';
+import type { ShortDetailsRow, ShortRequestRow, ShortRow } from '../shorts.repository.types.ts';
 
 const storedInputsSchema = shortRequestSchema.shape.inputs;
 
@@ -52,22 +52,22 @@ export function shortView({ short, request, ...video }: ShortDetailsRow): Short 
     language: short.language,
     part: Number(short.part),
     parts: Number(short.parts),
-    status: statusOf(short.error_kind !== null, video.durationMs !== null),
+    status: statusOf(short, video.eventId),
     errorKind: short.error_kind,
     transcript: pages.flatMap(({ lines }) => lines).join(' '),
     question: questionIn(pages),
     durationMs: video.durationMs === null ? null : Number(video.durationMs),
     bytes: video.bytes === null ? null : Number(video.bytes),
     voiced: video.voiced ?? false,
-    seen: short.seen,
     createdAt: short.created_at
   });
 }
 
-function statusOf(failed: boolean, drawn: boolean): Short['status'] {
-  if (failed) return 'failed';
+/** A short is ready once it has the video it asked for last; until then it may show an older one. */
+function statusOf(short: ShortRow, drawnFor: string | null): Short['status'] {
+  if (drawnFor === short.event_id) return 'ready';
 
-  return drawn ? 'ready' : 'rendering';
+  return short.error_kind === null ? 'rendering' : 'failed';
 }
 
 function questionIn(pages: readonly Page[]): ShortQuestion | null {

@@ -1,6 +1,7 @@
 import type { Canvas2D, Picture } from '../../drawing/support/canvas.ts';
 import { drawFrame, frameCount, FRAMES_PER_SECOND } from '../../drawing/support/timeline.ts';
 import type { Timeline } from '../../drawing/support/timeline.ts';
+import { invalidInput } from '../../errors.ts';
 
 /** Speech for a whole short: one channel of samples between -1 and 1. */
 export interface Sound {
@@ -8,10 +9,13 @@ export interface Sound {
   readonly sampleRate: number;
 }
 
-/** Everything a short is made from. `pictures` holds encoded files, in the order scenes number them. */
+/**
+ * Everything a short is made from. `pictures` holds encoded files, in the order scenes number them,
+ * with a gap for each one that no scene shows.
+ */
 export interface ShortRecipe {
   readonly timeline: Timeline;
-  readonly pictures: readonly Uint8Array<ArrayBuffer>[];
+  readonly pictures: readonly (Uint8Array<ArrayBuffer> | undefined)[];
   readonly sound?: Sound;
 }
 
@@ -42,7 +46,11 @@ export async function openDrawing(
   { timeline, pictures }: ShortRecipe,
   decode: (picture: Uint8Array<ArrayBuffer>) => Promise<Picture>
 ): Promise<(time: number) => void> {
-  const decoded = await Promise.all(pictures.map(async (picture) => decode(picture)));
+  const decoded = await Promise.all(
+    pictures.map(async (picture) => picture && decode(picture))
+  ).catch(() => {
+    throw invalidInput('One of the pictures could not be read');
+  });
   const draw = (time: number) => void drawFrame(context, timeline, time, decoded);
 
   draw(posterTime(timeline));

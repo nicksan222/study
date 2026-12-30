@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import { projects } from '../schema.ts';
+import { librarySize, reclaimSpace } from '../strategies/library-size.ts';
 import { temporaryDirectory } from './files.ts';
 import { SqliteStrategy } from './sqlite.strategy.ts';
 
@@ -98,5 +99,30 @@ test('the SQLite strategy commits, rolls back and reads raw values exactly', asy
     ).toEqual({ bytes: new Uint8Array([1, 2]), flag: 1n, big: 2n ** 60n });
   } finally {
     await library.close();
+  }
+});
+
+test('a library gives back the space of large deleted content, and leaves a little of it alone', async () => {
+  await using dir = await temporaryDirectory('study-space-');
+  const local = await sqliteStrategy.open(dir.path + '/library.db');
+  const grow = async (bytes: number) => {
+    await local.orm.run(sql`CREATE TABLE large (content BLOB)`);
+    await local.orm.run(sql`INSERT INTO large VALUES (zeroblob(${bytes}))`);
+    await local.orm.run(sql`DROP TABLE large`);
+
+    return librarySize(local.orm);
+  };
+
+  try {
+    const small = await grow(1024 * 1024);
+
+    await reclaimSpace(local.orm);
+    expect(await librarySize(local.orm)).toBe(small);
+
+    expect(await grow(65 * 1024 * 1024)).toBeGreaterThan(65 * 1024 * 1024);
+    await reclaimSpace(local.orm);
+    expect(await librarySize(local.orm)).toBeLessThanOrEqual(small);
+  } finally {
+    await local.close();
   }
 });

@@ -18,6 +18,7 @@ export { WebSearchTool } from './tools/web-search.tool.ts';
 export type { AgentRunOptions } from './agent-runner.service.ts';
 export { AiCoreModule } from './ai.module.ts';
 export type {
+  ContextOptions,
   ContextPreparation,
   PreparedContext
 } from './context-preparation/context-preparation.service.ts';

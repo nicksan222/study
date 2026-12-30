@@ -1,0 +1,55 @@
+import { FRAME } from '../../drawing/support/canvas.ts';
+import { setText } from '../../drawing/support/lettering.ts';
+import type { SetText } from '../../drawing/support/lettering.ts';
+import { polygon } from '../../drawing/support/outline.ts';
+import type { Box } from '../../drawing/support/outline.ts';
+import { AREA } from '../../drawing/support/stage.ts';
+import type { Stage } from '../../drawing/support/stage.ts';
+
+export const TOP = AREA.y - AREA.height / 2;
+
+export const BOTTOM = AREA.y + AREA.height / 2;
+
+/** The part of the area between two heights. */
+export const between = (from: number, to: number): Box => ({
+  ...AREA,
+  y: (from + to) / 2,
+  height: to - from
+});
+
+/** A band of colour from one side of the frame to the other, leaning, `lean` higher at the right. */
+export function band(stage: Stage, fill: string, from: number, to: number, lean: number): void {
+  const [left, right] = [-30, FRAME.width + 30];
+
+  stage.shape(
+    polygon([
+      { x: left, y: from + lean / 2 },
+      { x: right, y: from - lean / 2 },
+      { x: right, y: to - lean / 2 },
+      { x: left, y: to + lean / 2 }
+    ]),
+    { fill, solid: true }
+  );
+}
+
+/** Short words may grow past the usual size of a title when they have a scene to themselves. */
+export const loud = ({ style }: Stage) => Math.min(230, style.display.largest * 1.6);
+
+/** How words will come out in a room, for what is drawn before them and has to fit around them. */
+export function measure(
+  { canvas, style }: Stage,
+  text: string,
+  room: Pick<Box, 'width' | 'height'>,
+  { size, display = false }: { size: number; display?: boolean }
+): SetText {
+  const { family, leading } = style.display;
+
+  return setText(
+    canvas,
+    text,
+    room,
+    display
+      ? { family, leading, size }
+      : { family: style.body.family, size: size * style.body.scale }
+  );
+}
