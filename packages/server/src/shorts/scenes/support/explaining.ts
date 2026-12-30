@@ -15,25 +15,18 @@ import { sameSize } from './same-size.ts';
 function likened(
   stage: Stage,
   row: Box,
-  { name, drawing, fill, mirrored }: SideOfAnalogy,
+  { name, drawing, fill }: SideOfAnalogy,
   size: number
 ): void {
   const lettering = { size, family: stage.style.display.family };
 
-  if (!drawing || !findSymbol(drawing)) {
+  if (!pictured(drawing)) {
     stage.card(name, row, { ...lettering, fill, align: 'center' });
 
     return;
   }
 
-  const parts = split(
-    row,
-    mirrored ? 1 - row.height / row.width : row.height / row.width,
-    0,
-    'across'
-  );
-  // The names are kept clear of the discs, and of the edge of the frame in every style.
-  const [disc, label] = mirrored ? [parts[1], parts[0]] : parts;
+  const [disc, label] = split(row, row.height / row.width, 0, 'across');
 
   stage.shape(oval(disc.x, disc.y, row.height / 2), { fill, solid: true });
   stage.symbol(
@@ -41,15 +34,17 @@ function likened(
     { x: disc.x, y: disc.y, size: row.height * 0.62 },
     { line: stage.on(fill), shade: stage.style.sheet }
   );
-  stage.words(name, inset(label, 20, 0), { ...lettering, align: mirrored ? 'right' : 'left' });
+  // The names are kept clear of the discs, and of the edge of the frame in every style.
+  stage.words(name, inset(label, 20, 0), { ...lettering, align: 'left' });
 }
+
+const pictured = (drawing: string | undefined) =>
+  drawing !== undefined && findSymbol(drawing) !== undefined;
 
 interface SideOfAnalogy {
   readonly name: string;
   readonly drawing?: string | undefined;
   readonly fill: string;
-  /** Drawn at the right, with the name at its left. */
-  readonly mirrored: boolean;
 }
 
 /** How far down the term of a definition without a drawing goes: the shorter its meaning, the further. */
@@ -73,7 +68,7 @@ export const explaining = {
       symbol
     },
     draw(stage: Stage, { term, meaning, symbol: drawing }) {
-      const drawn = drawing !== undefined && findSymbol(drawing) !== undefined;
+      const drawn = pictured(drawing);
       const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), 44);
       const room = { ...body, x: body.x + 19, width: body.width - 38 };
       const top = body.y - body.height / 2;
@@ -261,6 +256,9 @@ export const explaining = {
     draw(stage: Stage, { unfamiliar, familiar, why, unfamiliar_symbol, familiar_symbol }) {
       const [upper, lower] = [between(112, 312), between(414, 614)];
       const room = between(660, BOTTOM);
+      // The sign stands between the two drawings when there are two, or else in the middle.
+      const both = pictured(unfamiliar_symbol) && pictured(familiar_symbol);
+      const sign = both ? AREA.x - AREA.width / 2 + upper.height / 2 : AREA.x;
       const size = sameSize(
         stage,
         [unfamiliar, familiar],
@@ -272,7 +270,7 @@ export const explaining = {
         likened(
           stage,
           upper,
-          { name: unfamiliar, drawing: unfamiliar_symbol, fill: stage.tint(0), mirrored: false },
+          { name: unfamiliar, drawing: unfamiliar_symbol, fill: stage.tint(0) },
           size
         )
       );
@@ -280,8 +278,8 @@ export const explaining = {
       for (const y of [352, 374])
         stage.line(
           [
-            { x: 315, y },
-            { x: 405, y }
+            { x: sign - 45, y },
+            { x: sign + 45, y }
           ],
           stage.progress(1, 3),
           stage.ground.accent,
@@ -292,7 +290,7 @@ export const explaining = {
         likened(
           stage,
           lower,
-          { name: familiar, drawing: familiar_symbol, fill: stage.tint(1), mirrored: true },
+          { name: familiar, drawing: familiar_symbol, fill: stage.tint(1) },
           size
         )
       );

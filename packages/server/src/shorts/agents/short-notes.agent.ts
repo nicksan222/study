@@ -35,7 +35,6 @@ export const shortsStudyContext: ContextPreparation<ShortNotes> = {
     agent: ShortNotesAgent,
     instruction: (task) => `Merge these notes into one set for this request.\n${task}`
   },
-  markers: ({ notes }) => notes.flatMap(({ markers }) => markers),
   render: ({ notes }) =>
     notes.map(({ text, markers }) => `- ${text} [${markers.join(', ')}]`).join('\n')
 };

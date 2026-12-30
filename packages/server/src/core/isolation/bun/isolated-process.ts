@@ -10,6 +10,9 @@ interface Failure {
 
 type Reply = { readonly output: unknown } | Failure;
 
+/** Sent any number of times before the reply, by work that says how it is getting on. */
+const PROGRESS = 'progress';
+
 /** How much of what a crashed process wrote is kept: enough for its last error and its trace. */
 const KEPT_CHARACTERS = 4_000;
 
@@ -19,11 +22,13 @@ const logger = new Logger('IsolatedProcess');
  * Runs `worker` in its own Bun process and returns its one answer. Blocking or native work there
  * never holds up the server and cannot take it down; aborting kills the process. Typed arrays
  * travel both ways as they are. A crash is logged with whatever the process wrote about it.
+ * `progressed` is called each time the work there says that it got further.
  */
 export async function runIsolated<Output>(
   worker: URL,
   input: unknown,
-  cancellation: AbortSignal
+  cancellation: AbortSignal,
+  progressed?: () => void
 ): Promise<Output> {
   if (cancellation.aborted) throw cancelled();
 
@@ -33,7 +38,10 @@ export async function runIsolated<Output>(
     stdout: 'ignore',
     stderr: 'pipe',
     serialization: 'advanced',
-    ipc: (reply) => answer.resolve(reply as Reply),
+    ipc: (message) => {
+      if (message === PROGRESS) progressed?.();
+      else answer.resolve(message as Reply);
+    },
     onDisconnect: () => answer.resolve(undefined)
   });
   const written = lastOf(child.stderr);
@@ -107,7 +115,7 @@ async function lastOf(stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<
  * `--probe` it runs `probe` instead, which shows that a packaged app has all the worker needs.
  */
 export function serveIsolated<Input>(
-  work: (input: Input) => Promise<unknown>,
+  work: (input: Input, progressed: () => void) => Promise<unknown>,
   probe: () => Promise<unknown>
 ): void {
   if (Bun.argv[2] === '--probe') {
@@ -119,13 +127,15 @@ export function serveIsolated<Input>(
   // A server that was killed cannot stop its workers, and starts the same work again later.
   process.once('disconnect', () => process.exit());
   process.once('message', (input: Input) => {
-    void answer(input, work).then((reply) => process.send!(reply));
+    void answer(async () => work(input, () => process.send!(PROGRESS))).then((reply) =>
+      process.send!(reply)
+    );
   });
 }
 
-async function answer<Input>(input: Input, work: (input: Input) => Promise<unknown>) {
+async function answer(work: () => Promise<unknown>) {
   try {
-    return { output: await work(input) };
+    return { output: await work() };
   } catch (cause) {
     if (cause instanceof StudyError) return { kind: cause.kind, message: cause.message };
 

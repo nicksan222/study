@@ -17,6 +17,11 @@ export function unavailable() {
   return new StudyError('unsupported', 'This device cannot make videos');
 }
 
+/** A drawing that hung; the machine may only have been too busy, so another attempt can work. */
+export function drawingStalled() {
+  return new StudyError('transient', 'Drawing the video stopped making progress');
+}
+
 export function fontMissing(family: string) {
   return new StudyError('internal', `The font ${family} could not be loaded`);
 }

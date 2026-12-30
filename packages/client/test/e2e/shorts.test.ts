@@ -20,6 +20,12 @@ const planned = {
   pictures: []
 } as const;
 
+/** What a writer reads: the request without any material, and then its own task. */
+const asked = (task: string) => ({
+  prompt: `${JSON.stringify({ request: topic })}\n\nYour task:\n${task}`,
+  pictures: []
+});
+
 function slide(page: BrowserFixtures['page'], title: string) {
   return page.getByRole('feed', { name: copy.Shorts, exact: true }).getByLabel(title, {
     exact: true
@@ -50,14 +56,11 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   await expect(narrator.getByText(copy.NarratorReady)).toBeVisible();
 
   ai.next(study.agents.shortsPlan, {
-    input: { prompt: study.shortTasks.plan({ topic }, []), pictures: [] },
+    input: asked(study.shortTasks.plan({}, [], [])),
     output: { topics: [{ ...planned, pictures: [] }] }
   });
   const script = ai.next(study.agents.shortScript, {
-    input: {
-      prompt: study.shortTasks.script({ topic }, { ...planned, pictures: [] }, [], ''),
-      pictures: []
-    },
+    input: asked(study.shortTasks.script({ ...planned, pictures: [] }, [], [])),
     output: {
       title: planned.title,
       scenes: [

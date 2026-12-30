@@ -88,14 +88,28 @@ export class ModelInstallation {
     await this.exclusive(async () => this.tracked(models.remove()));
   }
 
-  /** Runs `work` on the installed files, which stay in place until it has stopped. */
+  /**
+   * Runs `work` on the installed files, which stay in place until it has stopped. When it fails
+   * because they were damaged since they were installed, they can be installed again.
+   */
   async use<T>(
     work: (models: VoiceModels, cancellation: AbortSignal) => Promise<T>,
     signal?: AbortSignal
   ): Promise<T> {
     const models = this.models();
 
-    return this.exclusive(async () => this.tracked(work(models, this.signal(signal))));
+    const cancellation = this.signal(signal);
+
+    return this.exclusive(async () =>
+      this.tracked(
+        work(models, cancellation).catch(async (cause: unknown) => {
+          if (!cancellation.aborted && (await models.foundDamaged()))
+            throw featureErrors.modelDamaged({ cause });
+
+          throw cause;
+        })
+      )
+    );
   }
 
   async close(): Promise<void> {

@@ -9,6 +9,11 @@ import type { Citation, EvidenceHit } from './evidence.ts';
 import type { SourcePassage, SourcePlanLimits, SourceSelection } from './planner.ts';
 import type { ContextReductionLimits, DurableSteps } from './runner.ts';
 
+/** What condensing yields: notes that each cite the passages they come from. */
+export interface CitedNotes {
+  readonly notes: readonly { readonly text: string; readonly markers: readonly number[] }[];
+}
+
 interface PreparationStep<Value> {
   /** An agent provider whose input is `{ prompt }` and whose output is the mapped value. */
   readonly agent: Type<Agent<{ prompt: string }, Value>>;
@@ -16,12 +21,10 @@ interface PreparationStep<Value> {
 }
 
 /** Typed extraction semantics bound once and shared by every invocation of a feature. */
-export interface ContextPreparation<Value> {
+export interface ContextPreparation<Value extends CitedNotes> {
   readonly name: string;
   readonly map: PreparationStep<Value>;
   readonly reduce: PreparationStep<Value>;
-  /** The passage markers a value cites; each must belong to the passages it was derived from. */
-  readonly markers: (value: Value) => readonly number[];
   readonly render: (value: Value) => string;
   readonly limits?: {
     readonly plan?: Partial<SourcePlanLimits>;

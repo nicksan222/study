@@ -108,6 +108,20 @@ test('goes back to the start when its slide leaves', async () => {
   expect(position()).toBe(0);
 });
 
+test('leaves a new drawing paused for someone who had paused the earlier one', async () => {
+  const { rerender } = render(player());
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+  rerender(player({ src: undefined }));
+  rerender(player({ src: 'blob:redrawn' }));
+  expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+
+  // Coming back to the slide plays it, like any other.
+  rerender(player({ src: 'blob:redrawn', active: false }));
+  rerender(player({ src: 'blob:redrawn' }));
+  expect(await screen.findByRole('button', { name: 'Pause' })).toBeVisible();
+});
+
 const hideTab = (hidden: boolean) => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
   fireEvent(document, new Event('visibilitychange'));

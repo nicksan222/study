@@ -1,4 +1,4 @@
-import { apart } from './canvas.ts';
+import { apart, clearer } from './canvas.ts';
 import { settle } from './motion.ts';
 import { oval, rectangle } from './outline.ts';
 import type { Point } from './outline.ts';
@@ -235,14 +235,16 @@ const sleeves: Record<
   flat: (limb, cloth, stage) => outlined(limb, cloth, `${stage.style.on[0]}40`),
   pen: (limb, cloth, { ground }) => outlined(limb, cloth, ground.ink),
   chalk: (limb, cloth, stage) => washed(limb, cloth, stage, 0.72),
-  draft: (limb, cloth, stage) => washed(limb, cloth, stage, 0.5)
+  draft: (limb, cloth, stage) => washed(limb, cloth, stage, 0.86)
 };
 
 function drawFace(stage: Stage, person: Look, options: PersonOptions): void {
   const { canvas, moment, style, ground } = stage;
   const { mood = 'happy', look = 0, talking = false } = options;
   const lines = style.technique === 'chalk' || style.technique === 'draft';
-  const colour = lines ? ground.ink : (person.features ?? '#2b1a1c');
+  const dark = person.features ?? '#2b1a1c';
+  // Those who draw in light lines switch to dark ones where the skin is light.
+  const colour = lines ? clearer(person.skin, [ground.ink, dark]) : dark;
   const shift = look * 12;
   const blinking = (moment.time + options.who * 1.3) % 3.4 < 0.12;
 

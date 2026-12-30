@@ -1,13 +1,13 @@
 import type { ProjectId } from '@study/server/api';
 import { ErrorState, Loading, RetryButton, ShortsFeed, StateMessage } from '@study/ui';
 import type { ShortsSlide } from '@study/ui';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { ShortSummary } from './short-about.tsx';
-import type { RenderEvidence } from './short-about.tsx';
+import { AboutShort, DeleteShort, ShortSummary } from './short-about.tsx';
+import type { OpenShortDialog, RenderEvidence, ShortDialog } from './short-about.tsx';
 import { SlideStage } from './short-stage.tsx';
 import type { StageView } from './short-stage.tsx';
 import { useShortRequests, useShorts, useShortsAvailability } from './shorts.queries.ts';
@@ -15,6 +15,12 @@ import { feedSlides } from './slides.ts';
 import type { ShortsFeedSlide } from './slides.ts';
 
 const SLIDES_LEFT_BEFORE_LOADING = 3;
+
+/** Shorts further than this from the one on screen are left out of the page. */
+const SHORTS_MOUNTED_AROUND = 2;
+
+/** How long a slide stays on screen before its video is worth loading. */
+const SETTLE_MS = 250;
 
 type ShortsScreenProps = Readonly<{
   project: ProjectId | undefined;
@@ -32,6 +38,11 @@ export function ShortsScreen({ project, renderEvidence, create, covered }: Short
   const requests = useShortRequests(project);
   const availability = useShortsAvailability();
   const needed = nothingMade(shorts.data) ? requests : shorts;
+  const slides = useMemo(
+    () => feedSlides(requests.data ?? [], shorts.data?.pages.flatMap((page) => page.items) ?? []),
+    [requests.data, shorts.data]
+  );
+  const emptyTitle = useFocusOnceEmptied(slides.length > 0);
 
   if (needed.data === undefined)
     return needed.isError ? (
@@ -39,9 +50,6 @@ export function ShortsScreen({ project, renderEvidence, create, covered }: Short
     ) : (
       <Loading label={t('Shorts')} />
     );
-
-  const items = shorts.data?.pages.flatMap((page) => page.items) ?? [];
-  const slides = feedSlides(requests.data ?? [], items);
 
   if (slides.length > 0)
     return (
@@ -56,6 +64,7 @@ export function ShortsScreen({ project, renderEvidence, create, covered }: Short
         art="cards"
         title={t('ShortsUnavailableTitle')}
         body={t('ShortsUnavailableBody')}
+        titleRef={emptyTitle}
       />
     );
 
@@ -66,9 +75,25 @@ export function ShortsScreen({ project, renderEvidence, create, covered }: Short
       art="cards"
       title={t('ShortsEmptyTitle')}
       body={t('ShortsEmptyBody')}
+      titleRef={emptyTitle}
       actions={create}
     />
   );
+}
+
+/** Gives the title of the empty state the focus that was lost with the last slide. */
+function useFocusOnceEmptied(watching: boolean) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const watched = useRef(false);
+
+  useLayoutEffect(() => {
+    if (watched.current && !watching && document.activeElement === document.body)
+      title.current?.focus({ preventScroll: true });
+
+    watched.current = watching;
+  }, [watching]);
+
+  return title;
 }
 
 /** Finished shorts can be watched whatever became of the requests; without any, those matter. */
@@ -101,42 +126,115 @@ type OlderShorts = Pick<
 function Feed({ slides: loaded, renderEvidence, older, covered }: FeedProps) {
   const { t } = useI18n();
   const [muted, setMuted] = useState(false);
-  const [coveredSlide, setCoveredSlide] = useState<string>();
   const slides = older.isFetchNextPageError
     ? [...loaded, unloadedSlide(() => void older.fetchNextPage())]
     : loaded;
   const { position, show } = useShownSlide(slides);
+  const shown = slides[position];
+  const settled = useSettledPosition(slides, position);
+  const dialogs = useShortDialogs(shown);
 
   useOlderShorts(older, slides.length - position <= SLIDES_LEFT_BEFORE_LOADING, slides.length);
 
   const viewOf = (index: number): StageView => ({
     distance: index - position,
-    paused: covered || coveredSlide === slides[position]?.id,
+    loaded: index === settled || index === settled + 1,
+    paused: covered || dialogs.covering,
     muted,
     onMutedChange: setMuted
   });
 
   return (
-    <ShortsFeed
-      label={t('Shorts')}
-      active={slides[position]?.id}
-      onActiveChange={show}
-      labels={{ previous: t('ShortsPrevious'), next: t('ShortsNext') }}
-      slides={slides.map((slide, index): ShortsSlide => ({
-        id: slide.id,
-        label: slideLabel(slide, t),
-        stage: <SlideStage slide={slide} view={viewOf(index)} />,
-        details:
-          'short' in slide ? (
-            <ShortSummary
-              short={slide.short}
-              renderEvidence={renderEvidence}
-              onCoveredChange={(open) => setCoveredSlide(open ? slide.id : undefined)}
-            />
-          ) : undefined
-      }))}
-    />
+    <>
+      <ShortsFeed
+        label={t('Shorts')}
+        active={shown?.id}
+        onActiveChange={show}
+        labels={{ previous: t('ShortsPrevious'), next: t('ShortsNext') }}
+        slides={slides.map((slide, index): ShortsSlide => {
+          const { id } = slide;
+          const label = slideLabel(slide, t);
+          const near = Math.abs(index - position) <= SHORTS_MOUNTED_AROUND;
+
+          if (slide.kind === 'short' && !near) return { id, label };
+
+          return {
+            id,
+            label,
+            stage: <SlideStage slide={slide} view={viewOf(index)} />,
+            details: near && 'short' in slide && (
+              <ShortSummary short={slide.short} openDialog={dialogs.open} />
+            )
+          };
+        })}
+      />
+      {dialogs.short && (
+        <>
+          <AboutShort {...dialogs.about} short={dialogs.short} renderEvidence={renderEvidence} />
+          <DeleteShort {...dialogs.delete} short={dialogs.short} onDeleted={dialogs.closeDeleted} />
+        </>
+      )}
+    </>
   );
+}
+
+/**
+ * The dialogs about the short on screen. The whole feed shares them, and they close by themselves
+ * when that short goes.
+ */
+function useShortDialogs(shown: ShortsFeedSlide | undefined) {
+  const [asked, setAsked] = useState<{ dialog: ShortDialog | 'deleted'; slide: string }>();
+  const focusAfter = useRef<{ opener: HTMLElement; feed: HTMLElement | null }>(null);
+  const current = asked?.slide === shown?.id ? asked?.dialog : undefined;
+
+  const open: OpenShortDialog = (dialog, from) => {
+    focusAfter.current = { opener: from, feed: from.closest<HTMLElement>('[role=feed]') };
+    setAsked(shown && { dialog, slide: shown.id });
+  };
+  const shared = {
+    close: () => setAsked(undefined),
+    /** The opener goes with its short, which leaves the feed itself. */
+    finalFocus: () => {
+      const { opener, feed } = focusAfter.current ?? { opener: null, feed: null };
+
+      return opener?.isConnected ? opener : feed;
+    }
+  };
+
+  return {
+    short: shown && 'short' in shown ? shown.short : undefined,
+    covering: current !== undefined,
+    open,
+    about: { ...shared, open: current === 'about' },
+    delete: { ...shared, open: current === 'delete' },
+    /** A deleted short stays covered, or it would play while it leaves. */
+    closeDeleted: () => {
+      if (focusAfter.current?.feed) focusAfter.current.opener = focusAfter.current.feed;
+
+      setAsked((last) => last && { ...last, dialog: 'deleted' });
+    }
+  };
+}
+
+/**
+ * Where scrolling last came to rest. The slides passed on the way there never load their video,
+ * and the slide it rested on is followed by id, so its neighbour keeps the one it has.
+ */
+function useSettledPosition(slides: readonly ShortsFeedSlide[], position: number) {
+  const shown = slides[position]?.id;
+  const [settled, setSettled] = useState(shown);
+
+  useEffect(() => {
+    if (settled === shown) return;
+
+    const timer = setTimeout(() => setSettled(shown), SETTLE_MS);
+
+    return () => clearTimeout(timer);
+  }, [settled, shown]);
+
+  const found = slides.findIndex((slide) => slide.id === settled);
+
+  return found === -1 ? position : found;
 }
 
 /**

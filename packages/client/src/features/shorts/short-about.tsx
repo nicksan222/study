@@ -8,7 +8,6 @@ import {
   DialogFooter,
   DialogHeading,
   DialogPopup,
-  DialogTrigger,
   ErrorState,
   IconButton,
   SelectControl,
@@ -16,8 +15,7 @@ import {
   ShortAction,
   ShortDetails
 } from '@study/ui';
-import { useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -27,21 +25,31 @@ import { useDeleteShort, useRedrawShort } from './shorts.queries.ts';
 /** Links to what a short was made from; the page supplies them. */
 export type RenderEvidence = (inputs: readonly ContentInput[]) => ReactNode;
 
-type ShortProps = Readonly<{
-  short: Short;
-  renderEvidence: RenderEvidence;
-  /** Told when a dialog about the short opens or closes. */
-  onCoveredChange: (covered: boolean) => void;
-}>;
+export type ShortDialog = 'about' | 'delete';
 
-export function ShortSummary({ short, renderEvidence, onCoveredChange }: ShortProps) {
+/** Opens a dialog about a short from the button that asks for it. */
+export type OpenShortDialog = (dialog: ShortDialog, from: HTMLElement) => void;
+
+type ShortSummaryProps = Readonly<{ short: Short; openDialog: OpenShortDialog }>;
+
+export function ShortSummary({ short, openDialog }: ShortSummaryProps) {
   const { t, count } = useI18n();
   const note = redrawNote(short, t) ?? leftOutNote(short, { t, count });
+  const opens = (dialog: ShortDialog) => ({
+    'aria-haspopup': 'dialog' as const,
+    onClick: (event: MouseEvent<HTMLElement>) => openDialog(dialog, event.currentTarget)
+  });
 
   return (
     <ShortDetails title={short.title} part={partLabel(short, t)} note={note}>
-      <AboutShort short={short} renderEvidence={renderEvidence} onCoveredChange={onCoveredChange} />
-      <DeleteShort short={short} onCoveredChange={onCoveredChange} />
+      <ShortAction
+        icon={<InfoIcon aria-hidden="true" />}
+        label={t('ShortsAbout')}
+        {...opens('about')}
+      />
+      <IconButton variant="ghost-muted" label={t('ShortsDelete')} {...opens('delete')}>
+        <DeleteIcon aria-hidden="true" />
+      </IconButton>
     </ShortDetails>
   );
 }
@@ -55,16 +63,27 @@ function redrawNote(short: Short, t: ReturnType<typeof useI18n>['t']) {
   return short.errorKind === null ? undefined : t('ShortsRedrawFailed');
 }
 
-function AboutShort({ short, renderEvidence, onCoveredChange }: ShortProps) {
+type DialogProps = Readonly<{
+  short: Short;
+  open: boolean;
+  close: () => void;
+  /** Where the focus goes as it closes. */
+  finalFocus: () => HTMLElement | null;
+}>;
+
+export function AboutShort({
+  short,
+  renderEvidence,
+  open,
+  close,
+  finalFocus
+}: DialogProps & Readonly<{ renderEvidence: RenderEvidence }>) {
   const { t, number } = useI18n();
   const { durationMs, bytes } = short;
 
   return (
-    <Dialog onOpenChange={onCoveredChange}>
-      <DialogTrigger
-        render={<ShortAction icon={<InfoIcon aria-hidden="true" />} label={t('ShortsAbout')} />}
-      />
-      <DialogPopup closeLabel={t('Close')}>
+    <Dialog open={open} onOpenChange={close}>
+      <DialogPopup closeLabel={t('Close')} finalFocus={finalFocus}>
         <DialogHeading
           title={short.title}
           description={
@@ -119,50 +138,36 @@ function StyleChoice({ short }: { short: Short }) {
   );
 }
 
-function DeleteShort({ short, onCoveredChange }: Omit<ShortProps, 'renderEvidence'>) {
+export function DeleteShort({
+  short,
+  open,
+  close,
+  onDeleted,
+  finalFocus
+}: DialogProps & Readonly<{ onDeleted: () => void }>) {
   const { t } = useI18n();
   const remove = useDeleteShort();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const feed = useRef<HTMLElement>(null);
-
-  const changeOpen = (next: boolean) => {
-    if (next) remove.reset();
-
-    setOpen(next);
-    onCoveredChange(next);
-  };
-
-  /**
-   * The trigger goes with its short, so the focus moves to the feed. The short stays covered, or
-   * it would play while it leaves.
-   */
-  const closeDeleted = () => {
-    feed.current = trigger.current?.closest<HTMLElement>('[role=feed]') ?? null;
-    setOpen(false);
+  const failed = remove.isError && remove.variables.id === short.id;
+  const dismiss = () => {
+    // An error is not shown again when the dialog is next opened.
+    remove.reset();
+    close();
   };
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger
-        render={
-          <IconButton ref={trigger} variant="ghost-muted" label={t('ShortsDelete')}>
-            <DeleteIcon aria-hidden="true" />
-          </IconButton>
-        }
-      />
-      <DialogPopup size="sm" closeLabel={t('Close')} finalFocus={() => feed.current ?? true}>
+    <Dialog open={open} onOpenChange={dismiss}>
+      <DialogPopup size="sm" closeLabel={t('Close')} finalFocus={finalFocus}>
         <DialogHeading
           title={t('ShortsDeleteTitle', { title: short.title })}
           description={t('ShortsDeleteBody')}
         />
-        {remove.isError && <ErrorState layout="inline" title={t('ShortsDeleteError')} />}
+        {failed && <ErrorState layout="inline" title={t('ShortsDeleteError')} />}
         <DialogFooter>
           <DialogDismissButton label={t('Cancel')} />
           <Button
             variant="destructive"
             disabled={remove.isPending}
-            onClick={() => remove.mutate({ id: short.id }, { onSuccess: closeDeleted })}
+            onClick={() => remove.mutate({ id: short.id }, { onSuccess: onDeleted })}
           >
             {t('ShortsDelete')}
           </Button>

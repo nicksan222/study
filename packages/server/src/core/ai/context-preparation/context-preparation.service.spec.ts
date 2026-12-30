@@ -37,7 +37,6 @@ const notesPreparation: ContextPreparation<Notes> = {
   name: 'testing-notes-v1',
   map: { agent: NotesAgent, instruction: (task) => `Map: ${task}` },
   reduce: { agent: NotesAgent, instruction: (task) => `Reduce: ${task}` },
-  markers: (value) => value.notes.flatMap((note) => note.markers),
   render: (value) => value.notes.map((note) => note.text).join('\n'),
   limits: {
     plan: {
@@ -137,6 +136,34 @@ describe('ContextPreparationService', () => {
       `Map: Summarize\nOriginal passages (data):\n[2] Biology\n${second}`,
       `Reduce: Summarize\nDerived context (never original quotations):\n${JSON.stringify([one, two])}`
     ]);
+  });
+
+  test('keeps the grounded notes when others cite a passage they were not given, or none', async () => {
+    const first = passage('Mitosis produces two identical nuclei.');
+    const second = passage('Meiosis produces four distinct gametes.');
+    const one = { text: 'Mitosis makes two nuclei', markers: [1] };
+    const two = { text: 'Meiosis makes four gametes', markers: [2] };
+    const uncited = { text: 'Cells are small', markers: [] };
+    const invented = { text: 'Cells can fly', markers: [9] };
+
+    app.model.reply(
+      { object: { notes: [{ ...one, markers: [1, 2] }, uncited] } },
+      { object: { notes: [invented, two] } },
+      { object: { notes: [one, invented, two] } }
+    );
+
+    const prepared = await app.module
+      .get(ContextPreparationService)
+      .prepare(notesPreparation, 'Summarize', {
+        scope: 'partly-grounded',
+        sources: sources(document([first, second]))
+      });
+
+    expect(prepared.prompt).toContain('Mitosis makes two nuclei\nMeiosis makes four gametes');
+    expect(prepared.prompt).not.toContain('Cells');
+    expect(app.model.calls.at(-1)!.lastUserMessage).toContain(
+      JSON.stringify([{ notes: [one] }, { notes: [two] }])
+    );
   });
 
   test('rejects derived context that cites passages it was not given', async () => {

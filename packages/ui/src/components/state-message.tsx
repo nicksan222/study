@@ -1,6 +1,6 @@
 import { SelectedIcon } from '@study/icons';
 import { useId } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 /** `empty` invites adding something, `info` only explains, and `error` reports a failure. */
 type StateMessageTone = 'empty' | 'info' | 'error';
@@ -197,6 +197,7 @@ export function StateMessage({
   fact,
   actions,
   detail,
+  titleRef,
   placement = 'inline'
 }: {
   placement?: 'inline' | 'page';
@@ -207,6 +208,8 @@ export function StateMessage({
   fact?: string;
   actions?: ReactNode;
   detail?: string;
+  /** Lets the title take the focus, when this replaces what held it. */
+  titleRef?: Ref<HTMLHeadingElement>;
 }) {
   const id = useId();
   const Art = arts[art];
@@ -222,7 +225,9 @@ export function StateMessage({
         <Badge tone={tone} />
       </svg>
       <div className="ui-state-message-text">
-        <h2 id={id}>{title}</h2>
+        <h2 id={id} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+          {title}
+        </h2>
         <p>{body}</p>
       </div>
       {fact && (

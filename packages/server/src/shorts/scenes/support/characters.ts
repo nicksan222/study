@@ -196,7 +196,8 @@ export const characters = {
       const away = (from: number) => FRAME.width * 1.1 * (1 - settle(during(time, from, 0.5)));
       const first = { x: 474, y: 498, width: 388, height: 320 };
       const second = { x: 246, y: 885, width: 388, height: 300 };
-      const size = sameSize(stage, [left, right], second, { size: 110 });
+      // Less than the height there is, or a position is set in many lines of a word or two.
+      const size = sameSize(stage, [left, right], { ...second, height: 230 }, { size: 110 });
 
       stage.display(question, between(TOP, 270), { align: 'center' });
 

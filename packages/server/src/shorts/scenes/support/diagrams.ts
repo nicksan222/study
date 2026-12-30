@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { setText } from '../../drawing/support/lettering.ts';
 import { settle } from '../../drawing/support/motion.ts';
 import {
   around,
@@ -301,6 +302,15 @@ export const diagrams = {
         { size: 64 }
       );
 
+      // How far down a name and its note go, so that they sit in the middle of their layer together.
+      const spare = (name: string, note: string) => {
+        const above = upper.height - setText(stage.canvas, name, upper, { size, family }).height;
+        const { family: plain, scale } = stage.style.body;
+        const type = { size: small * scale, family: plain };
+
+        return (lower.height - setText(stage.canvas, note, lower, type).height - above) / 2;
+      };
+
       for (const [index, { name, note }] of layers.entries()) {
         const box = places[index]!;
         const fill = stage.tint(index);
@@ -319,7 +329,7 @@ export const diagrams = {
         stage.reveal(index, layers.length, box, () => {
           stage.shape(outline, { fill, solid: true });
 
-          const below = box.y - places[0]!.y;
+          const below = box.y - places[0]!.y + (note ? spare(name, note) : 0);
 
           stage.words(name, note ? { ...upper, y: upper.y + below } : inset(box, 60, 6), {
             size,

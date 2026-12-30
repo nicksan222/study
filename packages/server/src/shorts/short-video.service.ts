@@ -4,6 +4,8 @@ import { SourcesService } from '#sources';
 import { NarrationService } from '#voice';
 
 import { createTimeline } from './drawing/support/timeline.ts';
+import * as shortErrors from './errors.ts';
+import { whileProgressing } from './rendering/support/progress-limit.ts';
 import { ShortRenderer } from './rendering/support/short-renderer.ts';
 import { spokenSeconds, voiceTrack } from './rendering/support/voice-track.ts';
 import { scenePictures } from './scenes/support/scenes.ts';
@@ -34,7 +36,13 @@ export class ShortVideoService {
       drawing.language
     );
     const sound = spoken?.length ? { sound: voiceTrack(timeline, spoken) } : {};
-    const rendered = await this.renderer.render({ timeline, pictures, ...sound }, cancellation);
+    const rendered = await whileProgressing(
+      this.renderer.stalledAfterMs,
+      cancellation,
+      async (signal, progressed) =>
+        this.renderer.render({ timeline, pictures, ...sound }, signal, progressed),
+      shortErrors.drawingStalled
+    );
 
     return { ...rendered, seconds: timeline.duration, voiced: 'sound' in sound };
   }

@@ -36,7 +36,11 @@ export class WebShortRenderer extends ShortRenderer {
     return (await encodableCodec()) !== null;
   }
 
-  async render(recipe: ShortRecipe, cancellation: AbortSignal): Promise<RenderedShort> {
+  async render(
+    recipe: ShortRecipe,
+    cancellation: AbortSignal,
+    progressed?: () => void
+  ): Promise<RenderedShort> {
     const codec = await encodableCodec();
 
     if (!codec) throw unavailable();
@@ -67,6 +71,7 @@ export class WebShortRenderer extends ShortRenderer {
         cancellation.throwIfAborted();
         draw(time);
         await video.add(time, 1 / FRAMES_PER_SECOND);
+        progressed?.();
       }
 
       await output.finalize();

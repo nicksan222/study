@@ -22,7 +22,7 @@ function stoppedBy(signal: NodeJS.Signals): Promise<unknown> {
   return Promise.withResolvers().promise;
 }
 
-async function perform({ task, samples, port }: Order): Promise<unknown> {
+async function perform({ task, samples, port }: Order, progressed: () => void): Promise<unknown> {
   const signal = signals.get(task);
 
   if (signal) return stoppedBy(signal);
@@ -46,6 +46,11 @@ async function perform({ task, samples, port }: Order): Promise<unknown> {
       await Bun.connect({ hostname: '127.0.0.1', port: port!, socket: { data: () => undefined } });
 
       return Promise.withResolvers().promise;
+    case 'progress':
+      progressed();
+      progressed();
+
+      return 'finished';
     case 'hang':
       return Promise.withResolvers().promise;
     default:

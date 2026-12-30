@@ -18,7 +18,6 @@ export const materialStudyContext: ContextPreparation<MaterialStudyNotes> = {
     instruction: (task) =>
       `Reduce study notes into a compact, varied concept set for one final material. Preserve original markers.\n${task}`
   },
-  markers: (value) => value.notes.flatMap((note) => note.markers),
   render: (value) =>
     value.notes
       .map((note) => `${note.text} ${note.markers.map((marker) => `[${marker}]`).join(' ')}`)

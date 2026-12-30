@@ -12,11 +12,16 @@ export class BunShortRenderer extends ShortRenderer {
     return true;
   }
 
-  render(recipe: ShortRecipe, cancellation: AbortSignal): Promise<RenderedShort> {
+  render(
+    recipe: ShortRecipe,
+    cancellation: AbortSignal,
+    progressed?: () => void
+  ): Promise<RenderedShort> {
     return runIsolated(
       new URL('../rendering/support/bun/render-worker.ts', import.meta.url),
       recipe,
-      cancellation
+      cancellation,
+      progressed
     );
   }
 }

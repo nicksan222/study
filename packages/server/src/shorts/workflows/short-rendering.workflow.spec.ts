@@ -39,6 +39,8 @@ const refused = () => Promise.reject(new StudyError('invalid_input', 'Nothing ca
 class ScriptedRenderer extends ShortRenderer {
   readonly recipes: ShortRecipe[] = [];
 
+  override stalledAfterMs = 60_000;
+
   available = async () => true;
 
   render = this.finish.bind(this);
@@ -150,6 +152,34 @@ test('asking for another style stops the drawing under way', async () => {
     errorKind: null
   });
   expect(await videoOf(app, id)).toBe('chalkboard');
+});
+
+test('a drawing that hangs is given up, and the next short is drawn', async () => {
+  const { app, renderer } = await open();
+  const stopped: AbortSignal[] = [];
+
+  renderer.stalledAfterMs = 20;
+  // Never answers, not even when it is stopped.
+  renderer.render = async (_recipe, cancellation) => {
+    stopped.push(cancellation);
+
+    return Promise.withResolvers<never>().promise;
+  };
+  const hung = await compose(app);
+
+  await settleShortVideos(app);
+  expect(await app.client.shorts.get({ id: hung })).toMatchObject({
+    status: 'failed',
+    errorKind: 'transient'
+  });
+  expect(stopped.every(({ aborted }) => aborted)).toBe(true);
+
+  renderer.stalledAfterMs = 60_000;
+  renderer.render = renderer.finish;
+  const next = await compose(app);
+
+  await settleShortVideos(app);
+  expect(await app.client.shorts.get({ id: next })).toMatchObject({ status: 'ready' });
 });
 
 test('the parts of a series are drawn in the order to watch them', async () => {

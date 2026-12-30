@@ -2111,6 +2111,7 @@ export const english = Object.freeze({
   ShortsDrawing: 'Drawing this short',
   ShortsDrawingBody: 'It plays here as soon as it is ready. You can keep scrolling.',
   ShortsDrawingFailed: 'This short could not be drawn',
+  ShortsDrawingFailedBody: 'Something went wrong while making the video. The script is saved.',
   ShortsDrawAgain: 'Draw again',
   ShortsRedrawing: 'Drawing it again. The earlier video plays until then.',
   ShortsRedrawFailed: 'The new drawing failed, so this is still the earlier video.',

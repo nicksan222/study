@@ -28,6 +28,7 @@ const JPEG_QUALITY = 80;
 
 export async function renderShort(
   recipe: ShortRecipe,
+  progressed: () => void,
   compression = COMPRESSION
 ): Promise<RenderedShort> {
   const { timeline, sound } = recipe;
@@ -35,7 +36,11 @@ export async function renderShort(
   const draw = await openDrawing(context, recipe, decodePicture);
 
   const poster = new Uint8Array(await canvas.encode('jpeg', JPEG_QUALITY));
-  const video = await encodeFrames(canvas, frameTimes(timeline), draw, compression);
+  const drawNext = (time: number) => {
+    draw(time);
+    progressed();
+  };
+  const video = await encodeFrames(canvas, frameTimes(timeline), drawNext, compression);
 
   return { video: await writeVideo(video, sound), poster };
 }

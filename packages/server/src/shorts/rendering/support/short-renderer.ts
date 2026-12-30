@@ -30,7 +30,15 @@ export abstract class ShortRenderer {
   /** Whether this host can encode video; some browsers cannot. */
   abstract available(): Promise<boolean>;
 
-  abstract render(recipe: ShortRecipe, cancellation: AbortSignal): Promise<RenderedShort>;
+  /** How long drawing may go without progress before it counts as hung. No step takes this long. */
+  readonly stalledAfterMs: number = 120_000;
+
+  /** Calls `progressed` after every frame, so a hung drawing can be told from a long one. */
+  abstract render(
+    recipe: ShortRecipe,
+    cancellation: AbortSignal,
+    progressed?: () => void
+  ): Promise<RenderedShort>;
 }
 
 /** The moments to draw, in seconds, one for each frame. */

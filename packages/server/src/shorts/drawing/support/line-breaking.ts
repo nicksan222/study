@@ -41,8 +41,32 @@ export const evenLines = (breaking: Breaking) =>
     const lines = filled(pieces, breaking);
     const even = lines.length > 1 && lines.length <= MOST_EVENED;
 
-    return (even ? evened(pieces, lines.length, breaking) : lines).map((line) => joined(line));
+    return (even ? evened(pieces, lines.length, breaking).lines : lines).map((line) =>
+      joined(line)
+    );
   });
+
+/**
+ * Breaks one paragraph into `more` lines than it needs, evenly, with a last line at least `shortest`
+ * wide. Returns nothing when there is no such way.
+ */
+export function balancedLines(
+  breaking: Breaking,
+  more: number,
+  shortest: number
+): readonly string[] | undefined {
+  const [pieces, ...others] = paragraphsOf(breaking);
+
+  if (!pieces || others.length) return undefined;
+
+  const count = filled(pieces, breaking).length + more;
+
+  if (count > MOST_EVENED) return undefined;
+
+  const { ragged, lines } = evened(pieces, count, breaking, shortest);
+
+  return ragged === Infinity ? undefined : lines.map((line) => joined(line));
+}
 
 const paragraphsOf = ({ text, longest, widthOf }: Breaking) =>
   text
@@ -118,10 +142,22 @@ function filled(pieces: readonly Piece[], { width, widthOf }: Breaking): Piece[]
   return lines;
 }
 
-/** Of all the ways to make `count` lines, the one that leaves their ends the least ragged. */
-function evened(pieces: readonly Piece[], count: number, { width, widthOf }: Breaking): Piece[][] {
-  type Way = { readonly ragged: number; readonly lines: Piece[][] };
+/** One way to break pieces into lines, and how ragged their ends are. */
+interface Way {
+  readonly ragged: number;
+  readonly lines: Piece[][];
+}
 
+/**
+ * Of all the ways to make `count` lines, the one that leaves their ends the least ragged. The last
+ * line is at least `shortest` wide.
+ */
+function evened(
+  pieces: readonly Piece[],
+  count: number,
+  { width, widthOf }: Breaking,
+  shortest = 0
+): Way {
   const spare = (line: Piece[]) => {
     const left = width - widthOf(joined(line));
 
@@ -136,22 +172,25 @@ function evened(pieces: readonly Piece[], count: number, { width, widthOf }: Bre
 
   for (let round = 1; round < count; round++)
     ways = pieces.map((_, end) => {
+      const last = round === count - 1;
       let best: Way = { ragged: Infinity, lines: [] };
 
       for (let start = end; start > 0; start--) {
         const line = pieces.slice(start, end + 1);
         const left = spare(line);
 
+        // A line that starts even earlier is wider still.
         if (left === Infinity) break;
 
         const before = ways[start - 1]!;
+        const ragged = before.ragged + left;
+        const tooShort = last && widthOf(joined(line)) < shortest;
 
-        if (before.ragged + left < best.ragged)
-          best = { ragged: before.ragged + left, lines: [...before.lines, line] };
+        if (!tooShort && ragged < best.ragged) best = { ragged, lines: [...before.lines, line] };
       }
 
       return best;
     });
 
-  return ways.at(-1)!.lines;
+  return ways.at(-1)!;
 }

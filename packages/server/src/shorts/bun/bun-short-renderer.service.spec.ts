@@ -52,9 +52,11 @@ async function greenIn(still: Uint8Array): Promise<number> {
 }
 
 it('makes a vertical video with a voice that lasts as long as the pictures', async () => {
+  let steps = 0;
   const { video, poster } = await new BunShortRenderer().render(
     recipe(),
-    new AbortController().signal
+    new AbortController().signal,
+    () => void steps++
   );
   using input = new Input({ formats: ALL_FORMATS, source: new BufferSource(video) });
   const pictures = (await input.getPrimaryVideoTrack())!;
@@ -69,6 +71,7 @@ it('makes a vertical video with a voice that lasts as long as the pictures', asy
     720, 1280
   ]);
   expect(sizes).toHaveLength(frameCount(timeline));
+  expect(steps).toBe(sizes.length);
   expect(await pictures.computeDuration()).toBeCloseTo(timeline.duration, 1);
   expect(await voice.computeDuration()).toBeCloseTo(timeline.duration, 0);
   expect(await greenIn(poster)).toBeGreaterThan(0.1);
@@ -87,7 +90,8 @@ async function stillAt(video: Uint8Array<ArrayBuffer>, seconds: number): Promise
   return new Response(decoder.stdout).bytes();
 }
 
-// The packages this repository installs have no H.264 decoder; the devcontainer has this one.
+// The packages this repository installs have no H.264 decoder; the devcontainer and the server lane
+// of CI install this one.
 it.skipIf(!Bun.which('ffmpeg'))('shows each scene at its own time in the video', async () => {
   const { video } = await new BunShortRenderer().render(recipe(), new AbortController().signal);
   const green = [];

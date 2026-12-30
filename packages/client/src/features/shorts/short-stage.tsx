@@ -8,7 +8,7 @@ import {
   ShortQuestionCard,
   ShortsNotice
 } from '@study/ui';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -24,6 +24,8 @@ import type { ShortsFeedSlide } from './slides.ts';
 /** How far a slide is from the one on screen, and how the feed is playing. */
 export type StageView = Readonly<{
   distance: number;
+  /** Whether it holds its video, and not only a picture of it. */
+  loaded: boolean;
   /** While something covers the slide on screen. */
   paused: boolean;
   muted: boolean;
@@ -91,7 +93,12 @@ function WritingStage({ request }: { request: ShortRequest }) {
   );
 }
 
-function QuestionStage({ question }: { question: NonNullable<Short['question']> }) {
+/** Every question of the feed stays mounted, since it holds the answer given to it. */
+const QuestionStage = memo(function QuestionStage({
+  question
+}: {
+  question: NonNullable<Short['question']>;
+}) {
   const { t } = useI18n();
 
   return (
@@ -106,7 +113,7 @@ function QuestionStage({ question }: { question: NonNullable<Short['question']> 
       }}
     />
   );
-}
+});
 
 function UnloadedStage({ retry }: { retry: () => void }) {
   const { t } = useI18n();
@@ -142,7 +149,7 @@ function ShortStage({ short, view }: { short: Short; view: StageView }) {
       <ErrorState
         layout="page"
         title={t('ShortsDrawingFailed')}
-        description={t(generationFailures[short.errorKind ?? 'internal'])}
+        description={t('ShortsDrawingFailedBody')}
         action={
           <StageRetry
             label={t('ShortsDrawAgain')}
@@ -158,19 +165,20 @@ function ShortStage({ short, view }: { short: Short; view: StageView }) {
 
 type PlayedShort = Readonly<{ short: Short; view: StageView }>;
 
-/** Only the slide on screen and the next one hold their video, and those around them a picture. */
 function VideoStage({ short, view }: PlayedShort) {
-  if (view.distance === 0 || view.distance === 1) return <LoadedVideo short={short} view={view} />;
+  const poster = useShortPoster(short);
+  const Stage = view.loaded ? LoadedVideo : Player;
 
-  if (Math.abs(view.distance) <= 2) return <PosterOnly short={short} view={view} />;
-
-  return <Player short={short} view={view} />;
+  return <Stage short={short} view={view} poster={poster} />;
 }
 
-function LoadedVideo({ short, view }: PlayedShort) {
+function LoadedVideo({
+  short,
+  view,
+  poster
+}: PlayedShort & Readonly<{ poster?: string | undefined }>) {
   const { t } = useI18n();
   const video = useShortVideo(short);
-  const poster = useShortPoster(short);
   const [unplayable, setUnplayable] = useState<string>();
 
   if (video.isError || (video.url !== undefined && video.url === unplayable))
@@ -193,10 +201,6 @@ function LoadedVideo({ short, view }: PlayedShort) {
       onError={() => setUnplayable(video.url)}
     />
   );
-}
-
-function PosterOnly({ short, view }: PlayedShort) {
-  return <Player short={short} view={view} poster={useShortPoster(short)} />;
 }
 
 function Player({

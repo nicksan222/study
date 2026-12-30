@@ -113,7 +113,7 @@ export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => voi
     if (mark.fill) {
       cover(canvas, mark);
 
-      if (mark.full) wash(canvas, mark, mark.fill, 0.5);
+      if (mark.full) wash(canvas, mark, mark.fill, 0.86);
       // Added as light, since yellow laid over blue turns to mud.
       else wash(canvas, mark, mark.fill, 0.24, 'screen');
 

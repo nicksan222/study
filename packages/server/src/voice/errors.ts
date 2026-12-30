@@ -22,6 +22,10 @@ export function invalidInput(message: string) {
   return new StudyError('invalid_input', message);
 }
 
+export function modelDamaged(options?: StudyErrorOptions) {
+  return new StudyError('model_unavailable', 'The speech model files are damaged', options);
+}
+
 export function modelUnavailable() {
   return new StudyError('model_unavailable', 'Install speech recognition in Voice settings');
 }

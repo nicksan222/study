@@ -39,7 +39,11 @@ export async function makeShortVideo(drawing: Drawing, voice?: string): Promise<
   const spoken = voice ? await narrate(drawing, voice) : undefined;
   const timeline = createTimeline(style, pages, spoken?.map(spokenSeconds), drawing.language);
   const sound = spoken ? { sound: voiceTrack(timeline, spoken) } : {};
-  const rendered = await renderShort({ timeline, pictures, ...sound }, COMPRESSION);
+  const rendered = await renderShort(
+    { timeline, pictures, ...sound },
+    () => undefined,
+    COMPRESSION
+  );
 
   return { ...rendered, seconds: timeline.duration, voiced: spoken !== undefined };
 }

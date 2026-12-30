@@ -1,5 +1,5 @@
 import { MoveDownIcon, MoveUpIcon } from '@study/icons';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { memo, useEffect, useEffectEvent, useRef } from 'react';
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 
 import { IconButton } from './icon-button.tsx';
@@ -7,8 +7,8 @@ import { IconButton } from './icon-button.tsx';
 export type ShortsSlide = Readonly<{
   id: string;
   label: string;
-  /** The tall frame in the middle: a video, a question or a notice. */
-  stage: ReactNode;
+  /** The tall frame in the middle: a video, a question or a notice. Left out while far away. */
+  stage?: ReactNode;
   /** What stands beside the frame, or under it on a narrow screen. */
   details?: ReactNode;
 }>;
@@ -70,26 +70,46 @@ export function ShortsFeed({ label, slides, active, onActiveChange, labels }: Sh
       </div>
       <FeedRegion ref={feed} aria-label={label} onKeyDown={handleKey}>
         {slides.map((slide, index) => (
-          <article
+          <FeedSlide
             key={slide.id}
-            className="ui-shorts-slide"
-            data-slide={slide.id}
-            aria-label={slide.label}
-            aria-posinset={index + 1}
-            aria-setsize={slides.length}
-          >
-            <div className="ui-shorts-stage" inert={index !== position}>
-              {slide.stage}
-            </div>
-            <div className="ui-shorts-details" inert={index !== position}>
-              {slide.details}
-            </div>
-          </article>
+            {...slide}
+            place={index + 1}
+            count={slides.length}
+            shown={index === position}
+          />
         ))}
       </FeedRegion>
     </div>
   );
 }
+
+/** Slides far from the one on screen keep their props, so a long feed skips them as it moves. */
+const FeedSlide = memo(function FeedSlide({
+  id,
+  label,
+  stage,
+  details,
+  place,
+  count,
+  shown
+}: ShortsSlide & Readonly<{ place: number; count: number; shown: boolean }>) {
+  return (
+    <article
+      className="ui-shorts-slide"
+      data-slide={id}
+      aria-label={label}
+      aria-posinset={place}
+      aria-setsize={count}
+    >
+      <div className="ui-shorts-stage" inert={!shown}>
+        {stage}
+      </div>
+      <div className="ui-shorts-details" inert={!shown}>
+        {details}
+      </div>
+    </article>
+  );
+});
 
 function FeedRegion(props: ComponentProps<'div'>) {
   // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The feed must scroll by keyboard.

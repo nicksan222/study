@@ -33,7 +33,7 @@ type ShortPlayerProps = Readonly<{
 export function ShortPlayer(props: ShortPlayerProps) {
   const { src, poster, active, paused, muted, voiced, labels, onMutedChange, onError } = props;
   const hidden = useSyncExternalStore(watchVisibility, () => document.hidden);
-  const { video, start, seek } = usePlaybackWhileActive({
+  const { video, start, hold, seek } = usePlaybackWhileActive({
     src,
     active,
     paused: paused || hidden,
@@ -42,7 +42,7 @@ export function ShortPlayer(props: ShortPlayerProps) {
   const [playback, setPlayback] = useState<Playback>('paused');
 
   const toggle = () => {
-    if (playback === 'playing') video.current?.pause();
+    if (playback === 'playing') hold();
     else start();
   };
 
@@ -171,9 +171,18 @@ function usePlaybackWhileActive({
 }: Pick<ShortPlayerProps, 'src' | 'active' | 'paused' | 'onMutedChange'>) {
   const video = useRef<HTMLVideoElement>(null);
   const playWhenUncovered = useRef(false);
+  /** Kept until the slide leaves, so a new drawing does not start what someone had paused. */
+  const heldByViewer = useRef(false);
 
   const start = () => {
+    heldByViewer.current = false;
+
     if (video.current) void play(video.current, onMutedChange);
+  };
+
+  const hold = () => {
+    heldByViewer.current = true;
+    video.current?.pause();
   };
 
   const seek = (seconds: number) => {
@@ -181,7 +190,7 @@ function usePlaybackWhileActive({
   };
 
   const startWhenShown = useEffectEvent(() => {
-    if (prefersStillness()) return;
+    if (heldByViewer.current || prefersStillness()) return;
 
     if (paused) playWhenUncovered.current = true;
     else start();
@@ -200,6 +209,7 @@ function usePlaybackWhileActive({
       return;
     }
 
+    heldByViewer.current = false;
     element.pause();
     element.currentTime = 0;
   }, [src, active]);
@@ -220,7 +230,7 @@ function usePlaybackWhileActive({
     };
   }, [paused]);
 
-  return { video, start, seek };
+  return { video, start, hold, seek };
 }
 
 function watchVisibility(changed: () => void) {

@@ -2,7 +2,7 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import type { StudyError } from '#api/errors';
+import { StudyError } from '#api/errors';
 import { ScriptedNarrator, serveVoice } from '#test/narrator';
 
 import { NarrationService } from './narration.service.ts';
@@ -39,6 +39,29 @@ test('a voice that is being removed is never read with, nor reported as a lastin
   expect([undefined, 'transient']).toContain(await reading);
   expect(narrator.requests).toEqual([]);
   expect(await narrate(app)).toBeUndefined();
+});
+
+test('a voice whose file was damaged while the application runs can be installed again', async () => {
+  const narrator = new ScriptedNarrator();
+  const damaged = async () => {
+    throw new StudyError('internal', 'The voice could not be loaded');
+  };
+  await using app = await createTestApp({ fetch: serveVoice, configure: narrator.configure });
+  const file = `${app.databasePath}.voice/models/model-supertonic-3/ready/voice.bin`;
+
+  await app.client.voice.installNarrator({});
+  narrator.speak = damaged;
+  // The file is as it was downloaded, so the failure has another cause.
+  await expect(narrate(app)).rejects.toMatchObject({ kind: 'internal' });
+  expect(await app.client.voice.narratorStatus({})).toMatchObject({ state: 'ready' });
+
+  await Bun.write(file, new Uint8Array([3, 2, 1]));
+  await expect(narrate(app)).rejects.toMatchObject({ kind: 'model_unavailable' });
+  expect(await app.client.voice.narratorStatus({})).toMatchObject({ state: 'missing' });
+
+  await app.client.voice.installNarrator({});
+  narrator.speak = ScriptedNarrator.prototype.speak.bind(narrator);
+  expect(await narrate(app)).toHaveLength(1);
 });
 
 test('a line the voice cannot read is a silence, and text with none it can read is not voiced', async () => {

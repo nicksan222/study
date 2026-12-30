@@ -2158,6 +2158,8 @@ export const italian = Object.freeze({
   ShortsDrawing: 'Disegno dello short',
   ShortsDrawingBody: 'Potrai guardarlo qui appena sarà pronto. Intanto puoi continuare a scorrere.',
   ShortsDrawingFailed: 'Impossibile disegnare questo short',
+  ShortsDrawingFailedBody:
+    'Qualcosa è andato storto durante la creazione del video. Il testo è salvato.',
   ShortsDrawAgain: 'Ridisegna',
   ShortsRedrawing: 'Nuovo disegno in corso. Intanto puoi guardare il video precedente.',
   ShortsRedrawFailed: 'Il nuovo disegno non è riuscito: questo è ancora il video precedente.',

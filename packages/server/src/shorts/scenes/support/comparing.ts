@@ -5,8 +5,8 @@ import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
-import { sameSize } from './same-size.ts';
-import type { Wanted } from './same-size.ts';
+import { body, heading, sameSize, widthOf } from './same-size.ts';
+import type { Type, Wanted } from './same-size.ts';
 
 /** A faint line between two rows of a surface. */
 export const divider = (stage: Stage, { x, width }: Box, y: number, fill: string) =>
@@ -23,20 +23,48 @@ export const divider = (stage: Stage, { x, width }: Box, y: number, fill: string
 /** From this length on, a word is too wide for a third of the frame. */
 const LONG_WORD = 10;
 
+/** What a column of short words still takes, at the size words are measured in. */
+const LEAST_WIDE = 200;
+
+/** Room for any word, to measure it in. */
+const UNBOUNDED: Box = { x: 0, y: 0, width: 10_000, height: 1000 };
+
 const longestWord = (texts: readonly string[]) =>
   Math.max(...texts.flatMap((text) => text.split(/\s+/)).map((word) => word.length));
 
-/** Columns side by side, each as wide as its longest word asks for. */
-function fittedColumns(area: Box, lines: readonly (readonly string[])[], gap: number): Box[] {
-  const wanted = lines[0]!.map((_, column) =>
-    Math.max(4, longestWord(lines.map((line) => line[column]!)))
+/** How wide the longest word of each column of a table is, next to the others. */
+function widestWords(
+  stage: Stage,
+  names: readonly string[],
+  lines: readonly (readonly string[])[]
+) {
+  const widest = (texts: readonly string[], type: Type) =>
+    Math.max(
+      ...texts
+        .flatMap((text) => text.split(/\s+/))
+        .map((word) => widthOf(stage, [word, UNBOUNDED], type))
+    );
+
+  return names.map((name, column) =>
+    Math.max(
+      LEAST_WIDE,
+      widest([name], heading(stage, 100)),
+      widest(
+        lines.map((line) => line[column]!),
+        body(stage, 100)
+      )
+    )
   );
+}
+
+/** Columns side by side, each as wide as its longest word asks for. */
+function fittedColumns(area: Box, wanted: readonly number[], gap: number): Box[] {
   const unit =
     (area.width - gap * (wanted.length - 1)) / wanted.reduce((sum, width) => sum + width, 0);
   let left = area.x - area.width / 2;
 
-  return wanted.map((letters) => {
-    const width = letters * unit;
+  return wanted.map((share) => {
+    const width = share * unit;
     const box = { ...area, x: left + width / 2, width };
 
     left += width + gap;
@@ -49,15 +77,16 @@ function fittedColumns(area: Box, lines: readonly (readonly string[])[], gap: nu
  * Divides the lines of a table into cells. Three columns are too narrow for long words, so then the
  * first cell of a line sits above the other two.
  */
-function cellsOf(lines: readonly (readonly string[])[]) {
-  const stacked = lines[0]!.length === 3 && longestWord(lines.flat()) > LONG_WORD;
+function cellsOf(stage: Stage, names: readonly string[], lines: readonly (readonly string[])[]) {
+  const stacked = names.length === 3 && longestWord([...names, ...lines.flat()]) > LONG_WORD;
+  const wanted = widestWords(stage, names, lines);
 
   return (line: Box): Box[] => {
     const place = inset(line, 20, 10);
 
-    if (!stacked) return fittedColumns(place, lines, 28);
+    if (!stacked) return fittedColumns(place, wanted, 28);
 
-    const [upper, lower] = split(place, 0.36, 4);
+    const [upper, lower] = split(place, 0.42, 4);
 
     return [upper, ...columns(lower, 2, 20)];
   };
@@ -182,7 +211,7 @@ export const comparing = {
       const whole = { ...room, height };
       const [head, ...places] = rows(whole, lines.length + 1, 0);
       const cells = lines.map((line) => line.cells);
-      const inside = cellsOf([names, ...cells]);
+      const inside = cellsOf(stage, names, cells);
       const family = stage.style.display.family;
       const fill = stage.tint(0);
 

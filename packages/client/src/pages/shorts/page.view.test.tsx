@@ -159,6 +159,36 @@ test('holds the videos of no more than two shorts', async ({ page, rpc, expect }
   expect(held('short-poster').length).toBeLessThanOrEqual(5);
 });
 
+test('holds and loads only what is near the slide on screen, however many shorts there are', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const scrollTo = scrollableFeed();
+  const asked: bigint[] = [];
+
+  videoAddresses();
+  rpc.given({ ...media, 'shorts.list': { items: newestFirst(200n, 1n), next: null } });
+  rpc.handle({
+    'shorts.video': ({ id }) => {
+      asked.push(id);
+
+      return new Uint8Array();
+    }
+  });
+  await page.open('/practice/shorts');
+  await waitFor(() => expect(asked.toSorted()).toEqual([199n, 200n]));
+
+  for (let id = 199; id > 158; id--) scrollTo(`Tides ${id}`);
+
+  await waitFor(() => expect(asked.slice(2).toSorted()).toEqual([158n, 159n]));
+  expect(screen.getAllByRole('article').length).toBeGreaterThan(200);
+  expect(document.querySelectorAll('video').length).toBeLessThanOrEqual(5);
+  expect(
+    screen.getAllByRole('button', { name: copy.ShortsDelete, hidden: true }).length
+  ).toBeLessThanOrEqual(5);
+});
+
 test('stays where it was when the short being watched is deleted', async ({
   page,
   rpc,
@@ -396,7 +426,7 @@ test('closes the dialog of a deleted short and leaves the focus in the feed', as
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
   await waitFor(() => expect(screen.queryByRole('article', { name: 'Tides 2' })).toBeNull());
 
-  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() => expect(screen.getByRole('feed')).toHaveFocus());
 });
 
@@ -419,7 +449,52 @@ test('forgets a failed deletion when its dialog is opened again', async ({ page,
   expect(await dialog.findByText(copy.ShortsDeleteError)).toBeVisible();
   await page.user.click(dialog.getByRole('button', { name: copy.Cancel }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('button', { name: copy.ShortsDelete })).toHaveFocus();
 
   await open();
   expect(screen.queryByText(copy.ShortsDeleteError)).toBeNull();
+});
+
+test('moves the focus to the message left when the only short is deleted', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  let shorts = [short(1n)];
+
+  rpc.given(media);
+  rpc.handle({
+    'shorts.list': () => ({ items: shorts, next: null }),
+    'shorts.delete': () => {
+      shorts = [];
+
+      return true;
+    }
+  });
+  await page.open('/practice/shorts');
+  await page.user.click(await screen.findByRole('button', { name: copy.ShortsDelete }));
+  const dialog = within(await screen.findByRole('dialog'));
+
+  await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
+
+  const message = await screen.findByRole('heading', { name: copy.ShortsEmptyTitle });
+
+  await waitFor(() => expect(message).toHaveFocus());
+});
+
+test('never offers to delete the next short when the one asked about goes', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({ ...media, 'shorts.list': { items: [short(2n), short(1n)], next: null } });
+  await page.open('/practice/shorts');
+  const slide = within(await screen.findByRole('article', { name: 'Tides 2' }));
+
+  await page.user.click(slide.getByRole('button', { name: copy.ShortsDelete }));
+  await screen.findByRole('dialog');
+  await rpc.update({ 'shorts.list': { items: [short(1n)], next: null } });
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(screen.getByRole('feed')).toHaveFocus());
 });

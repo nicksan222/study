@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
+import { LETTER, ROW, setCode } from './code-lines.ts';
+import type { CodeRow } from './code-lines.ts';
 import { defineScene, title } from './define-scene.ts';
 import { groups, matrix, tree } from './organising-kinds.ts';
 import { checklist, keyPoints, timeline, vocabulary } from './organising-lists.ts';
 import { matching } from './same-size.ts';
-
-/** How wide a letter of the code lettering is, next to its height. */
-const LETTER = 0.605;
+import type { Placement } from './same-size.ts';
 
 const MOST_LINES = 8;
 
@@ -46,48 +46,71 @@ const code = defineScene({
   draw(stage: Stage, { title: name, lines, highlight }) {
     const room = stage.title(name, 180);
     const width = 616;
-    const longest = Math.max(1, ...lines.map((line) => line.trimEnd().length));
-    const wanted = Math.min(120, width / (longest * LETTER));
-    const step = Math.min(wanted * 3.1, 260, (room.height - BAR - 28) / lines.length);
-    const height = BAR + 28 + step * lines.length;
-    const first = room.y - height / 2 + BAR + 14 + step / 2;
-    const placed = lines.map((line, index) => {
-      const indent = (line.length - line.trimStart().length) * wanted * LETTER;
+    const inside = { width, height: room.height - BAR - 28 };
+    const { size, lines: set } = setCode(lines, inside);
+    const count = set.flat().length;
+    // What the rows leave of the height goes between the lines, up to a comfortable distance.
+    const gap = Math.min(
+      size * 1.75,
+      260 - size * ROW,
+      (inside.height - count * size * ROW) / set.length
+    );
+    const height = BAR + 28 + count * size * ROW + gap * set.length;
+    let top = room.y - height / 2 + BAR + 14;
+    const placed = set.map((rowsOfLine) => {
+      const box = { x: 360, y: 0, width, height: rowsOfLine.length * size * ROW + gap };
+      const whole = { ...box, y: top + box.height / 2 };
 
-      return [
-        line.trim(),
-        { x: 360 + indent / 2, y: first + index * step, width: width - indent, height: step }
-      ] as const;
+      top += box.height;
+
+      return {
+        whole,
+        written: codeRows(rowsOfLine, whole, size)
+      };
     });
     const type = matching(
       stage,
-      placed.filter(([line]) => line),
-      { family: 'Study Code', size: wanted }
+      placed.flatMap(({ written }) => written.filter(([text]) => text)),
+      { family: 'Study Code', size }
     );
 
     codeWindow(stage, { x: 360, y: room.y, width: 648, height });
 
-    for (const [index, [line, box]] of placed.entries()) {
+    for (const [index, { whole, written }] of placed.entries()) {
       const lit = index + 1 === highlight;
+      const on = lit ? stage.tint(1) : stage.style.sheet;
 
-      if (!line) continue;
+      if (!lines[index]!.trim()) continue;
 
-      stage.reveal(index, lines.length, { ...box, x: 360 }, () => {
-        if (lit)
-          stage.shape(rectangle({ ...box, x: 360, width: 636 }, 8), {
-            fill: stage.tint(1),
-            solid: true
-          });
+      stage.reveal(index, lines.length, whole, () => {
+        if (lit) stage.shape(rectangle({ ...whole, width: 636 }, 8), { fill: on, solid: true });
 
-        stage.words(line, box, {
-          ...type,
-          align: 'left',
-          on: lit ? stage.tint(1) : stage.style.sheet
-        });
+        for (const [text, box] of written) stage.words(text, box, { ...type, align: 'left', on });
       });
     }
   }
 });
+
+/** Where the rows of a line go, in the part of the window that is for the whole line. */
+function codeRows(rows: readonly CodeRow[], line: Box, size: number): Placement[] {
+  // A line in one row has all the height, for scripts so wide that they wrap in it.
+  const height = rows.length === 1 ? line.height : size * ROW;
+  const top = line.y - (height * rows.length) / 2;
+
+  return rows.map(({ text, indent }, index) => {
+    const left = indent * size * LETTER;
+
+    return [
+      text,
+      {
+        x: line.x + left / 2,
+        y: top + (index + 0.5) * height,
+        width: line.width - left,
+        height
+      }
+    ];
+  });
+}
 
 /** A window as code editors have, with three buttons in its bar. */
 function codeWindow(stage: Stage, box: Box): void {

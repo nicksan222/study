@@ -23,6 +23,14 @@ it('carries large answers', async () => {
   expect([doubled.length, doubled[0], doubled.at(-1)]).toEqual([4_000_000, 1, 1]);
 });
 
+it('passes on the progress of the work before its answer', async () => {
+  let steps = 0;
+  const progressed = () => void steps++;
+
+  expect(await runIsolated(worker, { task: 'progress' }, running(), progressed)).toBe('finished');
+  expect(steps).toBe(2);
+});
+
 it.each([
   ['refuse', 'invalid_input', 'No such voice'],
   ['throw', 'internal', 'Something broke'],

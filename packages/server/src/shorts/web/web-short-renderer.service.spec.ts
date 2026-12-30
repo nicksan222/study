@@ -115,6 +115,7 @@ it('loads the lettering again for the next video after the network failed', asyn
 it('stops between two frames when it is cancelled', async () => {
   const cancellation = new AbortController();
   const frames: number[] = [];
+  let steps = 0;
 
   encoded = (frame) => {
     frames.push(frame);
@@ -123,9 +124,10 @@ it('stops between two frames when it is cancelled', async () => {
   };
 
   await expect(
-    new WebShortRenderer().render(writtenOnly, cancellation.signal)
+    new WebShortRenderer().render(writtenOnly, cancellation.signal, () => void steps++)
   ).rejects.toMatchObject({ kind: 'cancelled' });
   expect(frames).toEqual([1, 2, 3]);
+  expect(steps).toBe(3);
 });
 
 it('makes no video in a worker that cannot draw', async () => {
