@@ -32,7 +32,6 @@ import { ShortsGenerationWorkflow } from './workflows/shorts-generation.workflow
     ShortNotesAgent,
     ShortsGenerationWorkflow,
     ShortRenderingWorkflow
-  ],
-  exports: [ShortsService]
+  ]
 })
 export class ShortsModule {}

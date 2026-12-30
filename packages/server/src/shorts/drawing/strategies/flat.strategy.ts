@@ -32,7 +32,6 @@ export class FlatTechnique implements Technique {
   backdrop(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
     // One large shape that leaves the frame, in a slightly different tone of the background.
     canvas.fillStyle = `${ground.ink}14`;
-    canvas.save();
 
     if (index % 3 === 0) canvas.fill(new Path2D(oval(650, 1090, 430 + time * 5)));
     else if (index % 3 === 1)
@@ -47,8 +46,6 @@ export class FlatTechnique implements Technique {
         )
       );
     else drawHalftone(canvas, time);
-
-    canvas.restore();
   }
 
   sleeve(limb: Limb, cloth: string, stage: Stage): void {

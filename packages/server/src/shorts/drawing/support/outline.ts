@@ -38,15 +38,17 @@ export function trail(points: readonly Point[]): string {
   return points.map(({ x, y }, index) => `${index ? 'L' : 'M'}${x} ${y}`).join('');
 }
 
-/** A slice of a disc between two angles, in turns clockwise from the top; a ring when `hole` is set. */
-export function slice(centre: Point, radius: number, from: number, to: number, hole = 0): string {
+/** A slice of a ring between two angles, in turns clockwise from the top. */
+export function slice(
+  centre: Point,
+  radius: number,
+  from: number,
+  to: number,
+  hole: number
+): string {
   const end = Math.min(to, from + 0.9999);
   const large = end - from > 0.5 ? 1 : 0;
   const [a, b] = [around(centre, radius, from), around(centre, radius, end)];
-
-  if (!hole)
-    return `M${centre.x} ${centre.y}L${a.x} ${a.y}A${radius} ${radius} 0 ${large} 1 ${b.x} ${b.y}Z`;
-
   const [c, d] = [around(centre, hole, end), around(centre, hole, from)];
 
   return (

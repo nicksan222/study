@@ -22,7 +22,7 @@ export interface CaptionLine {
  * same length, so none flashes by. Longer words take longer to say, so each word starts after its
  * share of the letters before it.
  */
-export function captionLines(text: string, spoken: number, from = 0): CaptionLine[] {
+export function captionLines(text: string, spoken: number, from: number): CaptionLine[] {
   const lines = sentencesOf(text).flatMap((sentence) =>
     evenLines({
       text: sentence,

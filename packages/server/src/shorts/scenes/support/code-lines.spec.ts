@@ -1,27 +1,26 @@
 import { expect, it } from 'vite-plus/test';
 
-import { brokenLine, setCode } from './code-lines.ts';
+import { setCode } from './code-lines.ts';
 
-const texts = (line: string, most: number) =>
-  brokenLine(line, most)?.map(({ text, indent }) => ' '.repeat(indent) + text);
+const texts = (line: string, width = 616) =>
+  setCode([line], { width, height: 600 }).lines[0]!.map(
+    ({ text, indent }) => ' '.repeat(indent) + text
+  );
 
 it('breaks a long line outside its brackets, and indents what follows', () => {
-  expect(texts('  return n * factorial(n - 1)', 24)).toEqual([
+  expect(texts('  return n * factorial(n - 1)')).toEqual([
     '  return n *',
     '      factorial(n - 1)'
   ]);
-  expect(texts('total = sum(prices)', 24)).toEqual(['total = sum(prices)']);
+  expect(texts('total = sum(prices)')).toEqual(['total = sum(prices)']);
 });
 
 it('breaks at a space after letters that take two units of text', () => {
-  expect(texts('say("🎉🎉🎉") + shout("bye")', 20)).toEqual([
-    'say("🎉🎉🎉") +',
-    '    shout("bye")'
-  ]);
+  expect(texts('say("🎉🎉🎉") + shout("bye")')).toEqual(['say("🎉🎉🎉") +', '    shout("bye")']);
 });
 
-it('says when a line cannot be broken into two that fit', () => {
-  expect(texts('averyveryverylongname()', 12)).toBeUndefined();
+it('keeps a line whole when it cannot be broken into two that fit', () => {
+  expect(texts('averyveryverylongname()', 400)).toEqual(['averyveryverylongname()']);
 });
 
 it('breaks lines only for letters that get larger from it', () => {

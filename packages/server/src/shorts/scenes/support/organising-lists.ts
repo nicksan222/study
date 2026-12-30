@@ -200,8 +200,7 @@ export const timeline = defineScene({
 
     along(
       stage,
-      places.map(({ date }) => date.y),
-      events.length
+      places.map(({ date }) => date.y)
     );
 
     for (const [index, { when, what }] of events.entries()) {
@@ -224,13 +223,13 @@ export const timeline = defineScene({
 const LINE = 76;
 
 /** The line through the dates. It runs on past the scene when the list does. */
-function along(stage: Stage, dates: readonly number[], count: number): void {
+function along(stage: Stage, dates: readonly number[]): void {
   const { first, total } = stage.moment;
 
   stage.line(
     [
       { x: LINE, y: first ? dates[0]! - 46 : dates[0]! },
-      { x: LINE, y: first + count < total ? 1064 : dates.at(-1)! }
+      { x: LINE, y: first + dates.length < total ? 1064 : dates.at(-1)! }
     ],
     stage.progress(0, 1, 1.4),
     stage.ground.ink,

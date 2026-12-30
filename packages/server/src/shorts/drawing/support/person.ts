@@ -4,9 +4,9 @@ import { oval, rectangle } from './outline.ts';
 import type { Point } from './outline.ts';
 import type { Stage } from './stage.ts';
 
-export type Mood = 'happy' | 'proud' | 'puzzled' | 'surprised' | 'worried';
+type Mood = 'happy' | 'proud' | 'puzzled' | 'surprised';
 
-export type Gesture = 'rest' | 'point' | 'raise' | 'chin' | 'open' | 'heads';
+type Gesture = 'rest' | 'raise' | 'chin' | 'open' | 'heads';
 
 type Hair = 'short' | 'bob' | 'bun' | 'curls' | 'bald' | 'scarf';
 
@@ -30,7 +30,7 @@ const cast: readonly [Look, ...Look[]] = [
   { skin: '#deac82', hair: 'scarf', colour: '#c2477a', tint: 2 }
 ];
 
-export interface PersonOptions {
+interface PersonOptions {
   /** Which member of the cast. */
   readonly who: number;
   readonly scale?: number;
@@ -48,10 +48,6 @@ const gestures: Record<Gesture, readonly [elbow: Point, hand: Point]> = {
   rest: [
     { x: 205, y: 260 },
     { x: 150, y: 430 }
-  ],
-  point: [
-    { x: 250, y: 190 },
-    { x: 330, y: -10 }
   ],
   raise: [
     { x: 260, y: 90 },
@@ -243,23 +239,23 @@ function drawEye({ canvas }: Stage, x: number, mood: Mood, blinking: boolean): v
   else canvas.fill(new Path2D(oval(x, -120, 7.5, mood === 'surprised' ? 13 : 10)));
 }
 
+/** Someone puzzled raises one brow and lowers the other, so both slant the same way. */
 const brows: Record<Mood, readonly [lift: number, slant: number]> = {
   happy: [0, 0],
   proud: [4, 0],
   puzzled: [4, 9],
-  surprised: [18, 0],
-  worried: [6, -9]
+  surprised: [18, 0]
 };
 
 function drawBrow({ canvas }: Stage, side: -1 | 1, shift: number, mood: Mood): void {
   const [lift, slant] = brows[mood];
-  // Someone puzzled raises one brow and lowers the other.
-  const tip = mood === 'puzzled' ? slant : side * slant;
   const x = side * 38 + shift;
 
   canvas.lineWidth = 8;
   canvas.stroke(
-    new Path2D(`M${x - 19} ${-152 - lift - tip}Q${x} ${-162 - lift} ${x + 19} ${-152 - lift + tip}`)
+    new Path2D(
+      `M${x - 19} ${-152 - lift - slant}Q${x} ${-162 - lift} ${x + 19} ${-152 - lift + slant}`
+    )
   );
 }
 
@@ -277,8 +273,7 @@ const restingMouths: Record<Mood, (x: number) => string> = {
   happy: smile,
   proud: (x) => `M${x - 28} -64q28 34 56 0`,
   puzzled: (x) => `M${x - 18} -52q18 -10 36 -4`,
-  surprised: smile,
-  worried: (x) => `M${x - 20} -48q20 -18 40 0`
+  surprised: smile
 };
 
 function drawGlasses({ canvas }: Stage, shift: number, colour: string): void {

@@ -24,14 +24,14 @@ export interface CodeRow {
   readonly indent: number;
 }
 
-export interface CodeSetting {
+interface CodeSetting {
   readonly size: number;
   /** The rows each line is broken into. */
   readonly lines: readonly (readonly CodeRow[])[];
 }
 
 /** A line in one row, or in two when it is longer than `most` letters; nothing if that is not enough. */
-export function brokenLine(line: string, most: number): readonly CodeRow[] | undefined {
+function brokenLine(line: string, most: number): readonly CodeRow[] | undefined {
   const text = line.trim();
   const indent = text ? line.length - line.trimStart().length : 0;
 

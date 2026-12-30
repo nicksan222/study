@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { scenePresets, sceneSchema } from '../../src/shorts/scenes/support/scenes.ts';
-import type { AnyPreset, Scene, SceneName } from '../../src/shorts/scenes/support/scenes.ts';
+import type { Scene, SceneName } from '../../src/shorts/scenes/support/scenes.ts';
 
 type Examples = { [Name in SceneName]: Omit<Extract<Scene, { scene: Name }>, 'scene'> };
 
@@ -730,7 +730,7 @@ type JsonSchema = z.core.JSONSchema.JSONSchema;
 
 /** A scene for every preset, filled in the same way. */
 const filledScenes = (filling: Filling): Scene[] =>
-  Object.entries(scenePresets).map(([scene, { fields, list }]: [string, AnyPreset]) => {
+  Object.entries(scenePresets).map(([scene, { fields, list }]) => {
     const content = filled(z.toJSONSchema(z.object(fields)), filling) as Record<string, unknown>;
 
     if (list) content[list.field] = (content[list.field] as unknown[]).slice(0, list.most);

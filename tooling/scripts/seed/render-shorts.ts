@@ -18,7 +18,7 @@ const voice = args.find((arg) => arg.startsWith('--voice='))?.slice('--voice='.l
 
 const manifest = Bun.file(shortVideoFile('videos.json'));
 
-const drawn: ShortVideos = (await manifest.exists()) ? await manifest.json() : {};
+const drawn: ShortVideos = await manifest.json();
 
 async function draw(fixture: ShortFixture, part: ShortPart) {
   if (!voice && !fixture.silent)

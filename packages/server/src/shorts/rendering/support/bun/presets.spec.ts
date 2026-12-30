@@ -143,7 +143,7 @@ it.each([
 const wordsOf = (scene: Scene, language: ShortLanguage) => {
   const timeline = createTimeline('bold', pagesOf([scene], language), undefined, language);
 
-  return drawFrame(openCanvas().context, timeline, timeline.duration - 0.1).placed.map(
+  return drawFrame(openCanvas().context, timeline, timeline.duration - 0.1, []).placed.map(
     ({ text }) => text
   );
 };
@@ -188,7 +188,7 @@ it('lets the words of an illustration stand alone when there is no such drawing'
   const illustrated = (symbol: string) =>
     sceneSchema.parse({ scene: 'illustration', say: 'Look.', name: 'Ion', symbol });
   const kinds = (scene: Scene) =>
-    drawFrame(openCanvas().context, createTimeline('bold', pagesOf([scene])), 3).placed.map(
+    drawFrame(openCanvas().context, createTimeline('bold', pagesOf([scene])), 3, []).placed.map(
       ({ kind }) => kind
     );
 

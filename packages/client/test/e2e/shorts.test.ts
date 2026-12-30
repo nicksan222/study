@@ -16,8 +16,7 @@ const topic = 'Why the sky turns red at sunset';
 const planned = {
   title: 'Why sunsets are red',
   focus: 'Blue light scatters away on the long evening path through the air.',
-  sequence: 'explain_concept',
-  pictures: []
+  sequence: 'explain_concept'
 } as const;
 
 /** What a writer reads: the request without any material, and then its own task. */

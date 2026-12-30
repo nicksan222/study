@@ -89,23 +89,25 @@ const sentences = (texts: readonly (string | undefined)[]) =>
 /** How a part of a series after the first introduces itself. */
 type ChapterOf = (part: number, parts: number) => Extract<Scene, { scene: 'chapter' }>;
 
+/** The seconds a short may last. */
+const LONGEST_PART = 45;
+
 /**
- * Divides pages into shorts of similar length that last `longest` seconds at most, unless a single
+ * Divides pages into shorts of similar length that last `LONGEST_PART` at most, unless a single
  * page takes longer. A short only ever ends between two pages, and every one after the first opens
  * with its chapter.
  */
 export function splitIntoParts(
   pages: readonly Page[],
   seconds: (page: Page) => number,
-  chapterOf: ChapterOf,
-  longest = 45
+  chapterOf: ChapterOf
 ): Page[][] {
   const total = pages.reduce((sum, page) => sum + seconds(page), 0);
 
-  for (let count = Math.ceil(total / longest); count < pages.length; count++) {
+  for (let count = Math.ceil(total / LONGEST_PART); count < pages.length; count++) {
     const parts = withChapters(similarParts(pages, seconds, count), chapterOf);
 
-    if (parts.every((part) => fits(part, seconds, longest))) return parts;
+    if (parts.every((part) => fits(part, seconds))) return parts;
   }
 
   return withChapters(
@@ -114,8 +116,8 @@ export function splitIntoParts(
   );
 }
 
-const fits = (part: readonly Page[], seconds: (page: Page) => number, longest: number) =>
-  part.reduce((sum, page) => sum + seconds(page), 0) <= longest;
+const fits = (part: readonly Page[], seconds: (page: Page) => number) =>
+  part.reduce((sum, page) => sum + seconds(page), 0) <= LONGEST_PART;
 
 /** Shares pages out over `count` stretches of equal length, each page going where its middle is. */
 function similarParts(

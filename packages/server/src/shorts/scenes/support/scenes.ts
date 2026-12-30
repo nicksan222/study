@@ -45,7 +45,7 @@ export type Scene = {
 }[Drawable];
 
 /** What is common to every preset, whatever its fields. */
-export interface AnyPreset {
+interface AnyPreset {
   readonly use: string;
   readonly fields: z.ZodRawShape;
   readonly pause?: number;

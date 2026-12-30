@@ -9,7 +9,7 @@ import { MOST_PARTS, partsOf } from './short-parts.ts';
 import { USUAL_SCENES } from './short-writing.ts';
 
 /** Scenes ready to draw, or what is wrong with them in words their writer can act on. */
-export type CheckedScenes =
+type CheckedScenes =
   | { readonly scenes: Scene[]; readonly problems?: undefined }
   | { readonly scenes?: undefined; readonly problems: string };
 

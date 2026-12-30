@@ -11,7 +11,7 @@ const LONGEST_LIST = 200;
  * How the entries of a list field reach the viewer: the narrator says them one by one, and each
  * scene shows as many as it has room for.
  */
-export type ListOf<Shape extends z.ZodRawShape> = {
+type ListOf<Shape extends z.ZodRawShape> = {
   [Field in keyof Shape & string]: z.infer<Shape[Field]> extends readonly (infer Entry extends
     object)[]
     ? {
@@ -39,7 +39,7 @@ export interface SceneCheck<Fields> {
  * Everything that differs between scenes is a member here, so a new one is an entry in the file of
  * its family. The writer's instructions, checks, splitting and drawing read it from there.
  */
-export interface ScenePreset<Shape extends z.ZodRawShape = z.ZodRawShape> {
+interface ScenePreset<Shape extends z.ZodRawShape> {
   /** Tells the writer when this scene fits, as the end of "Use it ...". */
   readonly use: string;
   readonly fields: Shape;

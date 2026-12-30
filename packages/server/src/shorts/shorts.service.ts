@@ -210,11 +210,9 @@ export class ShortsService {
       deleted: await this.shorts.deleteRequest(tx, requestId)
     }));
 
-    const stopped = [...new Set(runs)];
-
-    await Promise.all(stopped.map(async (run) => this.control.terminate(run, 'Shorts deleted')));
+    await Promise.all(runs.map(async (run) => this.control.terminate(run, 'Shorts deleted')));
     this.work.stop(requestId);
-    await Promise.allSettled(stopped.map(async (run) => this.control.result(run)));
+    await Promise.allSettled(runs.map(async (run) => this.control.result(run)));
     await this.database.transaction(['workflows'], (tx) => this.retirement.scrub(tx, [requestId]));
 
     return deleted;

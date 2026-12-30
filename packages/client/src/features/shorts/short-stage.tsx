@@ -161,7 +161,7 @@ function LoadedVideo({
   short,
   view,
   poster
-}: PlayedShort & Readonly<{ poster?: string | undefined }>) {
+}: PlayedShort & Readonly<{ poster: string | undefined }>) {
   const { t } = useI18n();
   const video = useShortVideo(short);
   const [unplayable, setUnplayable] = useState<string>();
@@ -197,7 +197,7 @@ function Player({
 }: PlayedShort &
   Readonly<{
     src?: string | undefined;
-    poster?: string | undefined;
+    poster: string | undefined;
     onError?: () => void;
   }>) {
   const { t } = useI18n();

@@ -3,7 +3,7 @@ import { expect, it } from 'vite-plus/test';
 import { captionLines } from './captions.ts';
 
 const shown = (text: string) =>
-  captionLines(text, 10).map(({ words }) => words.map((word) => word.text).join(' '));
+  captionLines(text, 10, 0).map(({ words }) => words.map((word) => word.text).join(' '));
 
 it('shows a few words at a time and starts each sentence afresh', () => {
   expect(shown('Plants eat light. They turn it into sugar and oxygen.')).toEqual([

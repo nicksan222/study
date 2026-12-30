@@ -11,7 +11,7 @@ import type { Ground, Style } from './style.ts';
 import { drawSymbol, findSymbol } from './symbols.ts';
 
 /** Where in the video the stage is. */
-export interface Moment {
+interface Moment {
   /** Seconds since the scene began. */
   readonly time: number;
   readonly duration: number;
@@ -65,7 +65,7 @@ export class Stage {
     readonly moment: Moment,
     /** What numbers are written for. */
     readonly language: ShortLanguage,
-    private readonly pictures: readonly (Picture | undefined)[] = []
+    private readonly pictures: readonly (Picture | undefined)[]
   ) {
     this.ground = style.grounds[moment.index % style.grounds.length]!;
   }
@@ -162,14 +162,14 @@ export class Stage {
   }
 
   /** A line drawn from one point to the next, `progress` of the way. */
-  line(points: readonly Point[], progress = 1, colour = this.ground.ink, width = 7): void {
+  line(points: readonly Point[], progress: number, colour: string, width: number): void {
     const shown = along(points, progress);
 
     if (shown.length > 1) this.shape(trail(shown), { line: colour, width });
   }
 
   /** A sign that numbers or marks one thing. */
-  badge(label: string, at: Point, fill: string, size = 72): void {
+  badge(label: string, at: Point, fill: string, size: number): void {
     this.place({ kind: 'surface', box: { ...at, width: size, height: size } });
     this.shape(oval(at.x, at.y, size / 2), { fill, solid: true });
     this.words(
@@ -201,7 +201,7 @@ export class Stage {
    * The heading of a scene, set at the top the way the style sets its titles. Returns the room left
    * underneath it.
    */
-  title(text: string, tallest = 250): Box {
+  title(text: string, tallest: number): Box {
     const top = AREA.y - AREA.height / 2;
     const { width, height } = this.display(
       text,
@@ -255,7 +255,7 @@ export class Stage {
   }
 
   /** Words on a surface of their own. */
-  card(text: string, box: Box, options: WordOptions & { fill?: string } = {}): void {
+  card(text: string, box: Box, options: WordOptions & { fill?: string }): void {
     const { fill = this.style.sheet, ...words } = options;
 
     this.surface(box, fill);
@@ -265,7 +265,11 @@ export class Stage {
   // Pictures
 
   /** Shows a picture from the sources, filling the box and moving slowly towards `focus`. */
-  picture(number: number, box: Box, { focus = { x: 0.5, y: 0.5 }, zoom = 1.12 } = {}): void {
+  picture(
+    number: number,
+    box: Box,
+    { focus = { x: 0.5, y: 0.5 }, zoom }: { focus?: Point; zoom: number }
+  ): void {
     const picture = this.pictures[number - 1];
 
     if (!picture) return;

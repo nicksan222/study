@@ -15,7 +15,7 @@ import { ownedId } from './scope.ts';
 import type { Created, ProjectHarness, SeedHarness } from './scope.ts';
 
 type ShortMaterial = {
-  readonly sources?: readonly Created<SourceId>[];
+  readonly sources: readonly Created<SourceId>[];
   /** The sources of the fixture's pictures, in the same order. */
   readonly pictures?: readonly Created<SourceId>[];
 };
@@ -24,7 +24,7 @@ type ShortMaterial = {
 export function createShorts(
   project: ProjectHarness,
   fixture: ShortFixture,
-  { sources = [], pictures = [] }: ShortMaterial
+  { sources, pictures = [] }: ShortMaterial
 ) {
   storeShorts(project, fixture, {
     projectId: project.projectId,

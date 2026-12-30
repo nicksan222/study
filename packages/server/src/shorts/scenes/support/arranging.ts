@@ -19,7 +19,7 @@ export function illustrated(
   stage: Stage,
   box: Box,
   text: string,
-  { drawing, ...options }: WordOptions & { drawing?: string | undefined } = {}
+  { drawing, ...options }: WordOptions & { drawing?: string | undefined }
 ): void {
   const { pictured, written, wide } = beside(box);
   const drawn = stage.symbol(

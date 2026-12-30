@@ -98,7 +98,7 @@ export function drawFrame(
   canvas: Canvas2D,
   timeline: Timeline,
   time: number,
-  pictures: readonly (Picture | undefined)[] = []
+  pictures: readonly (Picture | undefined)[]
 ): Stage {
   const style = styles[timeline.style];
   const index = Math.max(
