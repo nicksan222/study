@@ -174,7 +174,13 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
     .toBe(true);
   await setDevice('phone');
   const feed = page.getByRole('feed', { name: copy.Shorts, exact: true });
+  const question = slide(page, 'Seas');
 
+  // A short that was passed without being played comes back with its cover.
+  await short.scrollIntoViewIfNeeded();
+  await expect(short).toBeInViewport({ ratio: 1 });
+  await question.scrollIntoViewIfNeeded();
+  await expect(question).toBeInViewport({ ratio: 1 });
   await short.scrollIntoViewIfNeeded();
   await expect(short).toBeInViewport({ ratio: 1 });
   await expect(video).toHaveJSProperty('readyState', 4);
@@ -209,8 +215,6 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   await expect(page.getByRole('link', { name: copy.Notes })).toBeInViewport();
   await navigation.click();
   await expect(page.getByRole('link', { name: copy.Notes })).not.toBeInViewport();
-
-  const question = slide(page, 'Seas');
 
   await question.scrollIntoViewIfNeeded();
   await expect(question).toBeInViewport({ ratio: 1 });

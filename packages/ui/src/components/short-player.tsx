@@ -212,7 +212,9 @@ function usePlaybackWhileActive({
 
     heldByViewer.current = false;
     element.pause();
-    element.currentTime = 0;
+
+    // Any seek drops the cover, even one to where the video already is.
+    if (element.currentTime > 0) element.currentTime = 0;
   }, [src, active]);
 
   useEffect(() => {

@@ -115,6 +115,16 @@ test('goes back to the start when its slide leaves', async () => {
   expect(position()).toBe(0);
 });
 
+test('keeps the cover of a slide that leaves without having played', () => {
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+  const { rerender } = render(player());
+  const seek = vi.spyOn(document.querySelector('video')!, 'currentTime', 'set');
+
+  rerender(player({ active: false }));
+
+  expect(seek).not.toHaveBeenCalled();
+});
+
 test('leaves a new drawing paused for someone who had paused the earlier one', async () => {
   const { rerender } = render(player());
 
