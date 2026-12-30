@@ -20,9 +20,10 @@ import {
   useShortVideo
 } from './shorts.queries.ts';
 
-/** How far a slide is from the one on screen, and how the feed is playing. */
+/** What a slide shows of its short, and how the feed is playing. */
 export type StageView = Readonly<{
-  distance: number;
+  /** Whether it is the slide on screen. */
+  active: boolean;
   /** Whether it holds its video, and not only a picture of it. */
   loaded: boolean;
   /** While something covers the slide on screen. */
@@ -206,7 +207,7 @@ function Player({
     <ShortPlayer
       src={src}
       poster={poster}
-      active={view.distance === 0}
+      active={view.active}
       paused={view.paused}
       muted={view.muted}
       voiced={short.voiced}

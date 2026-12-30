@@ -4,7 +4,7 @@ import { Glob } from 'bun';
 
 import { fixtureFile } from './builders/content.ts';
 import { shortParts, shortVideoFile } from './builders/shorts.ts';
-import type { ShortPart, ShortVideos } from './builders/shorts.ts';
+import type { DrawnShort, ShortPart } from './builders/shorts.ts';
 import { demoShorts } from './fixtures/shorts/index.ts';
 import type { ShortFixture } from './types.ts';
 
@@ -18,7 +18,7 @@ const voice = args.find((arg) => arg.startsWith('--voice='))?.slice('--voice='.l
 
 const manifest = Bun.file(shortVideoFile('videos.json'));
 
-const drawn: ShortVideos = await manifest.json();
+const drawn: Record<string, DrawnShort> = await manifest.json();
 
 async function draw(fixture: ShortFixture, part: ShortPart) {
   if (!voice && !fixture.silent)
@@ -41,7 +41,7 @@ async function draw(fixture: ShortFixture, part: ShortPart) {
   return { recipe: part.recipe, milliseconds: Math.round(seconds * 1000), voiced };
 }
 
-const videos: Record<string, ShortVideos[string]> = {};
+const videos: Record<string, DrawnShort> = {};
 
 for (const fixture of demoShorts)
   for (const part of shortParts(fixture).filter(({ failed }) => !failed)) {

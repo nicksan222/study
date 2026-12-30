@@ -30,9 +30,6 @@ export interface NewShort {
   readonly leftOut?: number;
 }
 
-/** The video a short falls back to when drawing it again fails. */
-export type DrawnVideo = Pick<ShortVideoRow, 'event_id' | 'style'>;
-
 export interface RenderClaim {
   readonly id: ShortId;
   readonly eventId: string;

@@ -2,8 +2,6 @@ import { z } from 'zod';
 
 import { sceneSchema } from './scenes.ts';
 
-type Loosen = (schema: z.core.$ZodType) => z.ZodType;
-
 /**
  * Providers only accept schemas in which every field is required, and answer a value that breaks a
  * limit with a failure that does not say which one. Writers are therefore held to the shape of a
@@ -23,14 +21,14 @@ const loosened: Partial<Record<z.core.$ZodTypeDef['type'], (schema: never) => z.
   union: (schema: z.ZodUnion) => z.union(schema.def.options.map(loosen))
 };
 
-const loosen: Loosen = (schema) => {
+function loosen(schema: z.core.$ZodType): z.ZodType {
   const { description: meaning } = schema as z.ZodType;
   const loose = loosened[schema._zod.def.type]?.(schema as never) ?? (schema as z.ZodType);
 
   const description = [meaning, limitsOf(schema)].filter(Boolean).join(' ');
 
   return description ? loose.describe(description) : loose;
-};
+}
 
 /** The limits of one field in words, for a writer whose schema cannot hold them. */
 function limitsOf(schema: z.core.$ZodType): string | undefined {

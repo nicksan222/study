@@ -18,13 +18,12 @@ export type ShortPart = NewShort & {
   readonly recipe: string;
 };
 
-/** What is known about each drawn video, by its name. */
-export type ShortVideos = Readonly<
-  Record<
-    string,
-    { readonly recipe: string; readonly milliseconds: number; readonly voiced: boolean }
-  >
->;
+/** What is known about a drawn video. */
+export type DrawnShort = {
+  readonly recipe: string;
+  readonly milliseconds: number;
+  readonly voiced: boolean;
+};
 
 export const shortVideoFile = (name: string) =>
   new URL(`../fixtures/files/shorts/${name}`, import.meta.url);
@@ -63,7 +62,7 @@ function recipeOf(
 export function shortVideo({ name, recipe }: ShortPart) {
   const videos = JSON.parse(
     new TextDecoder().decode(fixtureFile(shortVideoFile('videos.json')))
-  ) as ShortVideos;
+  ) as Record<string, DrawnShort>;
   const details = videos[name];
 
   if (details?.recipe !== recipe)

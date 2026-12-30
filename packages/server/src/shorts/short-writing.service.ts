@@ -22,7 +22,7 @@ import type { ShortPicture } from './support/short-picture.ts';
 import { acceptedTopics } from './support/short-topics.ts';
 import { MOST_SCENES } from './support/short-writing.ts';
 import type { RejectedScript, ShortTopic } from './support/short-writing.ts';
-import { planTask, requestTask, scriptTask } from './support/writing-tasks.ts';
+import { planTask, scriptTask } from './support/writing-tasks.ts';
 
 /** A feed of shorts reads pictures again for each video, so a request keeps to this many. */
 const MOST_PICTURES = 48;
@@ -75,7 +75,7 @@ export class ShortWritingService {
     request: ShortRequest,
     options: Pick<ContextOptions<string>, 'preflight' | 'steps' | 'run'>
   ): Promise<WritingMaterial> {
-    const task = requestTask(request);
+    const task = JSON.stringify({ request: request.topic });
 
     if (!request.inputs.length) return { prompt: task, search: () => [] };
 

@@ -6,12 +6,10 @@ export interface AgentSkill {
   readonly guide: string;
 }
 
-const heading = 'Skills to apply in this task:';
-
 export function withSkills(instructions: string, skills: readonly AgentSkill[]): string {
   if (skills.length === 0) return instructions;
 
   const guides = skills.map(({ name, guide }) => `## ${name}\n${guide}`);
 
-  return `${instructions}\n\n${heading}\n${guides.join('\n\n')}`;
+  return `${instructions}\n\nSkills to apply in this task:\n${guides.join('\n\n')}`;
 }

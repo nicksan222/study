@@ -9,8 +9,6 @@ import type { Page } from '../scenes/support/pages.ts';
 import { sceneQuestion } from '../scenes/support/scenes.ts';
 import type { ShortDetailsRow, ShortRequestRow, ShortRow } from '../shorts.repository.types.ts';
 
-const storedInputsSchema = shortRequestSchema.shape.inputs;
-
 /** Pages were checked when they were written, and splitting leaves lists shorter than a writer may. */
 const storedPagesSchema = z.array(z.custom<Page>());
 
@@ -26,7 +24,7 @@ function requested(row: ShortRequestRow) {
     ...(row.project_id === null ? {} : { projectId: row.project_id }),
     ...(row.sequence === null ? {} : { sequence: row.sequence }),
     topic: row.topic,
-    inputs: parseStored(storedInputsSchema, row.inputs),
+    inputs: parseStored(shortRequestSchema.shape.inputs, row.inputs),
     createdAt: row.created_at
   };
 }

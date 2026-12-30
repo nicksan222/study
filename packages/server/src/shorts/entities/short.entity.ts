@@ -11,8 +11,6 @@ import { shortStyleSchema } from './short-style.entity.ts';
 /** Fits the opening card of a later part, where a series shows its title. */
 export const shortTitleSchema = shown(80, 'The title of the short.');
 
-const shortTopicSchema = z.string().trim().min(1).max(4000);
-
 export const shortRequestIdSchema = z.string().min(1).max(128);
 
 export const shortLanguageSchema = z.enum(['english', 'italian']);
@@ -22,7 +20,7 @@ export type ShortLanguage = z.infer<typeof shortLanguageSchema>;
 /** What the shorts of one request are made from and look like. */
 export const shortRequestShape = {
   projectId: projectIdSchema.optional(),
-  topic: shortTopicSchema,
+  topic: z.string().trim().min(1).max(4000),
   inputs: z.array(contentInputSchema).max(20),
   style: shortStyleSchema,
   sequence: sequenceSchema.optional()

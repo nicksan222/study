@@ -51,9 +51,6 @@ export function schemaIdentity(reader: SnapshotReader): string {
   return hash.digest('hex');
 }
 
-/** The videos of shorts are drawn from the rows beside them, and are far too large to hash. */
-const reproducible: ReadonlySet<unknown> = new Set(['short_videos']);
-
 /**
  * Stable logical fingerprint, independent of journal state, header counters and what the library
  * can make again.
@@ -68,7 +65,8 @@ export function contentIdentity(reader: SnapshotReader): string {
   )) {
     if (typeof name !== 'string') throw new TypeError('Invalid SQLite table name');
 
-    if (reproducible.has(name)) continue;
+    // The videos of shorts are drawn from the rows beside them, and are far too large to hash.
+    if (name === 'short_videos') continue;
 
     hash.update(name);
     // Identifiers originate in the already-supported schema, never an operation input.

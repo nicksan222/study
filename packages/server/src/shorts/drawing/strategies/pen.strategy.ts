@@ -34,7 +34,7 @@ export class PenTechnique implements Technique {
       canvas.fillStyle = mark.fill;
       canvas.fill(new Path2D(mark.outline));
 
-      if (loose) hatch(canvas, mark, mark.fill, 0.3, 16, 'multiply');
+      if (loose) hatch(canvas, mark, mark.fill, 16, 'multiply');
 
       canvas.restore();
     }
@@ -52,8 +52,16 @@ export class PenTechnique implements Technique {
     drawShadow(canvas, ground, index, time);
   }
 
+  /** The wire that holds the notebook together. */
   surround(canvas: Canvas2D, ground: Ground): void {
-    drawBinding(canvas, ground);
+    for (let x = 30; x < width; x += 44) {
+      canvas.fillStyle = `${ground.ink}4d`;
+      canvas.fill(new Path2D(oval(x, 32, 9)));
+      canvas.strokeStyle = '#6f7690';
+      canvas.lineWidth = 5;
+      canvas.lineCap = 'round';
+      canvas.stroke(new Path2D(`M${x} 32C${x - 12} 22 ${x - 10} 4 ${x + 2} -8`));
+    }
   }
 
   titleMark(stage: Stage, { left, width, under }: TitlePlace): void {
@@ -97,16 +105,4 @@ function drawShadow(canvas: Canvas2D, ground: Ground, index: number, time: numbe
       });
     }
   });
-}
-
-/** The wire that holds the notebook together. */
-function drawBinding(canvas: Canvas2D, ground: Ground): void {
-  for (let x = 30; x < width; x += 44) {
-    canvas.fillStyle = `${ground.ink}4d`;
-    canvas.fill(new Path2D(oval(x, 32, 9)));
-    canvas.strokeStyle = '#6f7690';
-    canvas.lineWidth = 5;
-    canvas.lineCap = 'round';
-    canvas.stroke(new Path2D(`M${x} 32C${x - 12} 22 ${x - 10} 4 ${x + 2} -8`));
-  }
 }

@@ -60,6 +60,7 @@ export class Stage {
   /** What was placed so far, in the order it was drawn, for checking that a scene can be read. */
   readonly placed: Placed[] = [];
 
+  /** The colours of this scene. Scenes that follow each other get different ones. */
   readonly ground: Ground;
 
   /** When the part being drawn came in, in seconds since the scene began. */
@@ -226,7 +227,13 @@ export class Stage {
 
   /** Makes one shape the way the style does. */
   shape(outline: string, paint: Pick<Mark, 'fill' | 'line' | 'width' | 'solid' | 'full'>): void {
-    this.style.technique.mark(this.canvas, { ...paint, outline, ...this.surroundings() });
+    this.style.technique.mark(this.canvas, {
+      ...paint,
+      outline,
+      ink: this.ground.ink,
+      background: this.ground.sky[1],
+      beat: Math.floor(this.moment.time * 4) % 3
+    });
   }
 
   /** A surface to write on: a sheet, or a tinted block when `fill` is given. */
@@ -387,14 +394,6 @@ export class Stage {
     const picture = this.pictures[number - 1];
 
     return picture ? picture.width / picture.height : 1;
-  }
-
-  private surroundings(): Pick<Mark, 'ink' | 'background' | 'beat'> {
-    return {
-      ink: this.ground.ink,
-      background: this.ground.sky[1],
-      beat: Math.floor(this.moment.time * 4) % 3
-    };
   }
 }
 

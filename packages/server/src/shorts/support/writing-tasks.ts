@@ -5,11 +5,6 @@ import type { ShortPicture } from './short-picture.ts';
 import { requestedSequence } from './short-topics.ts';
 import type { RejectedScript, ShortTopic } from './short-writing.ts';
 
-/** What every writer of a request reads first, before the material and its own task. */
-export function requestTask({ topic }: Pick<ShortRequest, 'topic'>): string {
-  return JSON.stringify({ request: topic });
-}
-
 /** Pictures by number; `shown` tells a writer which ones it knows only by their description. */
 function described(
   numbers: readonly number[],

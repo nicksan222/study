@@ -1,6 +1,5 @@
 import { catalogs } from '@study/localization';
 import { Language } from '@study/server/api';
-import type { Short } from '@study/server/api';
 
 import { test } from './harness/index.ts';
 import type { BrowserFixtures } from './harness/index.ts';
@@ -32,10 +31,8 @@ function slide(page: BrowserFixtures['page'], title: string) {
   });
 }
 
-type Box = Awaited<ReturnType<BrowserFixtures['elementBoxes']>>[number];
-
 /** Every pair of boxes that covers part of the same screen. */
-function overlaps(boxes: readonly Box[]) {
+function overlaps(boxes: Awaited<ReturnType<BrowserFixtures['elementBoxes']>>) {
   const shown = boxes.filter((box) => box !== null);
 
   return shown.flatMap((one, index) =>
@@ -255,7 +252,7 @@ test('Silent Italian shorts split a long list, ask a question and can be deleted
     style: 'notebook',
     scenes: [{ scene: 'vocabulary', say: 'Ripassa questi verbi.', title: 'Verbi', words }]
   });
-  const made = async (): Promise<Short[]> => (await rpc.client.shorts.list({ limit: 50 })).items;
+  const made = async () => (await rpc.client.shorts.list({ limit: 50 })).items;
 
   await page.goto('/practice/shorts');
   const feed = page.getByRole('feed', { name: italian.Shorts, exact: true });

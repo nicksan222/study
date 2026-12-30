@@ -61,12 +61,12 @@ function wayTo(from: Box, to: Box): { way: Point[]; turn: number } {
 }
 
 /** A pointed end, for the way something runs. `turn` 0 points to the right, 0.25 down. */
-function arrowhead(stage: Stage, at: Point, turn: number, size: number): void {
+function arrowhead(stage: Stage, at: Point, turn: number): void {
   stage.shape(
     polygon([
-      around(at, size, turn + 0.25),
-      around(at, size, turn + 0.25 + 0.36),
-      around(at, size, turn + 0.25 - 0.36)
+      around(at, HEAD, turn + 0.25),
+      around(at, HEAD, turn + 0.25 + 0.36),
+      around(at, HEAD, turn + 0.25 - 0.36)
     ]),
     { fill: stage.ground.accent, solid: true }
   );
@@ -102,7 +102,7 @@ export const diagrams = {
         stage.line(way, drawn, stage.ground.accent, 12);
         stage.travel(way, drawn, { radius: 12, seconds: 2.8, seed: index });
 
-        if (drawn > 0.9) arrowhead(stage, way.at(-1)!, turn, HEAD);
+        if (drawn > 0.9) arrowhead(stage, way.at(-1)!, turn);
       }
 
       for (const [index, { name }] of stages.entries()) {

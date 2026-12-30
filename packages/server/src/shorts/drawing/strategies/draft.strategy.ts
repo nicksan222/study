@@ -32,7 +32,7 @@ export class DraftTechnique implements Technique {
       else wash(canvas, mark, mark.fill, 0.24, 'screen');
 
       // Cut parts are hatched in a technical drawing.
-      if (!mark.solid && !mark.full) hatch(canvas, mark, mark.fill, 0.3, 2);
+      if (!mark.solid && !mark.full) hatch(canvas, mark, mark.fill, 2);
     }
 
     stroke(canvas, new Path2D(mark.outline), lightLine(mark), mark.width ?? 5);

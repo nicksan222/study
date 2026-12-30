@@ -22,7 +22,6 @@ import { short_requests, short_videos, shorts } from '#schema';
 import type { ShortsPageInput } from './dto/shorts.dto.ts';
 import type { ShortsStorage } from './entities/short.entity.ts';
 import type {
-  DrawnVideo,
   RenderClaim,
   ShortDetailsRow,
   ShortRequestRow,
@@ -196,7 +195,10 @@ export class ShortsRepository {
   }
 
   /** What the stored video of a short was drawn for, if it has one. */
-  async drawn(tx: Transaction, id: ShortId): Promise<DrawnVideo | undefined> {
+  async drawn(
+    tx: Transaction,
+    id: ShortId
+  ): Promise<Pick<ShortVideoRow, 'event_id' | 'style'> | undefined> {
     return tx
       .select({ event_id: short_videos.event_id, style: short_videos.style })
       .from(short_videos)

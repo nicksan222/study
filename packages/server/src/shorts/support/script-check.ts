@@ -22,7 +22,7 @@ export class ScriptCheck {
     private readonly mostScenes = Number.POSITIVE_INFINITY
   ) {}
 
-  scenes(written: readonly unknown[]): CheckedScenes {
+  private scenes(written: readonly unknown[]): CheckedScenes {
     const scenes: Scene[] = [];
     const problems: string[] = [];
 
@@ -56,7 +56,7 @@ export class ScriptCheck {
     const { scenes, problems } = this.scenes(written.scenes);
     const found = [
       ...(title.success ? [] : title.error.issues.map(({ message }) => `title: ${message}`)),
-      ...(written.scenes.length ? [] : ['the script has no scenes']),
+      ...(count ? [] : ['the script has no scenes']),
       ...(problems ? [problems] : [])
     ];
 

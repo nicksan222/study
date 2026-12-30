@@ -46,7 +46,10 @@ export function ShortsScreen({ project, renderEvidence, create, covered }: Short
 
   if (needed.data === undefined)
     return needed.isError ? (
-      <LoadError retry={() => void needed.refetch()} />
+      <ErrorState
+        title={t('ShortsLoadError')}
+        action={<RetryButton label={t('Retry')} onClick={() => void needed.refetch()} />}
+      />
     ) : (
       <Loading label={t('Shorts')} />
     );
@@ -100,17 +103,6 @@ function useFocusOnceEmptied(watching: boolean) {
 const nothingMade = (shorts: ReturnType<typeof useShorts>['data']) =>
   shorts?.pages[0]?.items.length === 0;
 
-function LoadError({ retry }: { retry: () => void }) {
-  const { t } = useI18n();
-
-  return (
-    <ErrorState
-      title={t('ShortsLoadError')}
-      action={<RetryButton label={t('Retry')} onClick={retry} />}
-    />
-  );
-}
-
 type FeedProps = Readonly<{
   slides: readonly ShortsFeedSlide[];
   renderEvidence: RenderEvidence;
@@ -126,8 +118,8 @@ type OlderShorts = Pick<
 function Feed({ slides: loaded, renderEvidence, older, covered }: FeedProps) {
   const { t } = useI18n();
   const [muted, setMuted] = useState(false);
-  const slides = older.isFetchNextPageError
-    ? [...loaded, unloadedSlide(() => void older.fetchNextPage())]
+  const slides: readonly ShortsFeedSlide[] = older.isFetchNextPageError
+    ? [...loaded, { kind: 'unloaded', id: 'unloaded', retry: () => void older.fetchNextPage() }]
     : loaded;
   const { position, show } = useShownSlide(slides);
   const shown = slides[position];
@@ -137,7 +129,7 @@ function Feed({ slides: loaded, renderEvidence, older, covered }: FeedProps) {
   useOlderShorts(older, slides.length - position <= SLIDES_LEFT_BEFORE_LOADING, slides.length);
 
   const viewOf = (index: number): StageView => ({
-    distance: index - position,
+    active: index === position,
     loaded: index === settled || index === settled + 1,
     paused: covered || dialogs.covering,
     muted,
@@ -267,9 +259,3 @@ function useOlderShorts(older: OlderShorts, nearEnd: boolean, slideCount: number
     if (wanted) load();
   }, [wanted, slideCount]);
 }
-
-const unloadedSlide = (retry: () => void): ShortsFeedSlide => ({
-  kind: 'unloaded',
-  id: 'unloaded',
-  retry
-});

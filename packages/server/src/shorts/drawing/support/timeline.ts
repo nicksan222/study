@@ -2,7 +2,6 @@ import type { ShortStyle } from '../../entities/short-style.entity.ts';
 import type { ShortLanguage } from '../../entities/short.entity.ts';
 import type { Page } from '../../scenes/support/pages.ts';
 import { drawScene, presetOf } from '../../scenes/support/scenes.ts';
-import { drawBackdrop } from './backdrop.ts';
 import { apart, FRAME } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
 import { captionLines, drawCaption } from './captions.ts';
@@ -148,11 +147,21 @@ function stageOf(
 }
 
 function drawPage(stage: Stage, { scene }: Page): void {
-  const { canvas, style, moment } = stage;
+  const { canvas, style } = stage;
 
   apart(canvas, () => {
-    drawBackdrop(canvas, style, moment.index, moment.time);
+    drawBackdrop(stage);
     drawScene(stage, scene);
     style.technique.surround?.(canvas, style.grounds[0]);
   });
+}
+
+function drawBackdrop({ canvas, style, ground, moment }: Stage): void {
+  const sky = canvas.createLinearGradient(0, 0, 0, FRAME.height);
+
+  sky.addColorStop(0, ground.sky[0]);
+  sky.addColorStop(1, ground.sky[1]);
+  canvas.fillStyle = sky;
+  canvas.fillRect(0, 0, FRAME.width, FRAME.height);
+  style.technique.backdrop(canvas, ground, moment.index, moment.time);
 }

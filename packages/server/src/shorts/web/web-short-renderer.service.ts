@@ -52,7 +52,6 @@ export class WebShortRenderer extends ShortRenderer {
       throw error;
     }));
 
-    const { timeline } = recipe;
     const canvas = new OffscreenCanvas(FRAME.width, FRAME.height);
     const context = canvas.getContext('2d')!;
     const draw = await openDrawing(context, recipe, decodePicture);
@@ -67,7 +66,7 @@ export class WebShortRenderer extends ShortRenderer {
     try {
       await output.start();
 
-      for (const time of frameTimes(timeline)) {
+      for (const time of frameTimes(recipe.timeline)) {
         cancellation.throwIfAborted();
         draw(time);
         await video.add(time, 1 / FRAMES_PER_SECOND);

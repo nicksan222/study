@@ -66,11 +66,11 @@ const slanted = () => {
 
 let hatching: Path2D | undefined;
 
+/** Faint slanting strokes over the shape. */
 export function hatch(
   canvas: Canvas2D,
   mark: Mark,
   colour: string,
-  strength: number,
   width: number,
   blend: GlobalCompositeOperation = 'source-over'
 ) {
@@ -80,7 +80,7 @@ export function hatch(
 
   apart(canvas, () => {
     canvas.clip(new Path2D(mark.outline));
-    canvas.globalAlpha *= strength;
+    canvas.globalAlpha *= 0.3;
     canvas.globalCompositeOperation = blend;
     stroke(canvas, strokes, colour, width);
   });

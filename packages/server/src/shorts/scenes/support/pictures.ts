@@ -106,10 +106,7 @@ const onPicture = (centre: number, length: number, share: number, radius: number
 };
 
 /** A picture on a coloured mount with its label written on it: beside a tall picture, else below. */
-function labelled(
-  stage: Stage,
-  { picture, label, box, fill, mirrored }: PictureLabel & { box: Box }
-): void {
+function labelled(stage: Stage, { picture, label, box, fill, mirrored }: PictureLabel): void {
   const inside = inset(box, MOUNT + 4);
   const tall = stage.proportions(picture) < 0.8;
   const [one, other] = tall ? split(inside, 0.5, 20, 'across') : split(inside, 0.74, 14);
@@ -123,6 +120,7 @@ function labelled(
 interface PictureLabel {
   readonly picture: number;
   readonly label: string;
+  readonly box: Box;
   readonly fill: string;
   /** Puts the picture on the right of its label. */
   readonly mirrored: boolean;
