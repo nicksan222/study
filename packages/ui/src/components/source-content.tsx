@@ -7,7 +7,6 @@ import { Button } from './button';
 import { DialogPopup } from './dialog';
 import { IconButton } from './icon-button';
 import { semanticPart as part } from './semantic-part';
-import { SourceMarkdown } from './source-markdown';
 import { WorkspaceDeskSurface as Desk } from './workspace-desk';
 
 import './source-content.css';
@@ -24,7 +23,6 @@ export const SourceReader = {
   Aside: part('aside', 'source-reader-aside'),
   Editor: part('div', 'source-reader-editor'),
   Original: part('div', 'source-reader-original'),
-  Markdown: SourceMarkdown,
   Details,
   ExtractionSummary: part('div', 'material-extraction-summary'),
   Detail,

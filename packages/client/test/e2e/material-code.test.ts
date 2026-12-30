@@ -28,7 +28,7 @@ test('Material code reads as a numbered, coloured file', async ({
     paths.set(name, `/projects/${project.id}/sources/${source.id}?fromUploads=1`);
   }
 
-  const { python, typescript, html } = codeMaterials;
+  const { python, typescript, html, markdown, text: plain } = codeMaterials;
   const file = ({ name }: { name: string }) => page.getByRole('figure', { name, exact: true });
   const materials = page.getByRole('navigation', { name: copy.UploadedMaterials });
   const appearance = (value: Appearance) =>
@@ -60,6 +60,12 @@ test('Material code reads as a numbered, coloured file', async ({
   await expectScreenshot('typescript', { ready: () => coloured(typescript, 'transaction') });
   await open(html);
   await expectScreenshot('html', { ready: () => coloured(html, 'figcaption') });
+  await open(markdown);
+  await expectScreenshot('markdown', { ready: () => coloured(markdown, 'Revision plan') });
+  await open(plain);
+  await expectScreenshot('text', {
+    ready: () => expect(file(plain).getByText(/^Blot every core/)).toBeVisible()
+  });
 
   await open(python);
   await coloured(python, 'dataclass');
@@ -70,6 +76,8 @@ test('Material code reads as a numbered, coloured file', async ({
 
   await appearance(Appearance.LIGHT);
   await setDevice('phone');
+  await open(markdown);
+  await expectScreenshot('markdown', { ready: () => coloured(markdown, 'Revision plan') });
   await open(python);
   await expectScreenshot('python', { ready: () => coloured(python, 'dataclass') });
 

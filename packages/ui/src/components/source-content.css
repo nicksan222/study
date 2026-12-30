@@ -459,18 +459,6 @@
   padding: 0;
 }
 
-:is(.source-reader[data-materials-reader], .source-reader-main) > .source-markdown {
-  padding: 0;
-}
-
-/*
- * The main column is clamped to its grid track, so a long document overflows it and the
- * reader's own end padding lands after the track instead of the text. Carry it on the text.
- */
-.source-reader > .source-reader-main > .source-markdown {
-  padding-block-end: 2.5rem;
-}
-
 :is(.source-reader[data-materials-reader], .source-reader-main) > .workspace-desk-editor {
   flex: none;
   background: var(--background);
@@ -513,7 +501,7 @@
   padding: 0;
 }
 
-/* Extracted tables and code wear the frame that Markdown and CSV originals do. */
+/* Extracted tables and code wear the frame that code and CSV originals do. */
 :is(.source-reader[data-materials-reader], .source-text-panel) .tableWrapper {
   border: 1px solid var(--border);
   border-radius: var(--control-radius);

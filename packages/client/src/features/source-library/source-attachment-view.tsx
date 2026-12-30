@@ -14,10 +14,9 @@ import type { ComponentProps, ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { ContentReadError } from '../document-presentation';
-import { CodeAttachmentPreview, isReadableCode } from './code-attachment-preview';
+import { CodeAttachmentPreview, isReadableAsWritten } from './code-attachment-preview';
 import { DataAttachmentPreview } from './data-attachment-preview';
 import { digestHex } from './digest';
 import type { ExtractionJob } from './extraction-job';
@@ -27,9 +26,7 @@ import { MaterialOpening, SourcePdfPreview } from './source-pdf-preview';
 
 type MediaKind = ComponentProps<typeof AttachmentPreview>['kind'];
 
-type OriginalKind = MediaKind | 'markdown';
-
-type PreviewKind = OriginalKind | 'code' | 'data' | 'pdf';
+type PreviewKind = MediaKind | 'code' | 'data' | 'pdf';
 
 type Extraction = ExactExtraction;
 
@@ -82,8 +79,8 @@ function FileOnlyMaterial({ source }: { source: Source }) {
 }
 
 /**
- * Materials show their original where Study can render it and the extracted text otherwise;
- * plain text reads best as its extracted, anchored text.
+ * Materials show their original where Study can render it and the extracted text otherwise.
+ * Text and Markdown read as written, like code.
  * Audio prefers its transcript and falls back to the player while none exists.
  */
 function MaterialView({
@@ -114,11 +111,9 @@ function MaterialView({
 }
 
 function previewKind(source: Source): PreviewKind | undefined {
-  if (source.kind === 'text' && source.mime === 'text/markdown') return 'markdown';
-
   if (isDelimitedSource(source)) return 'data';
 
-  if (isReadableCode(source)) return 'code';
+  if (isReadableAsWritten(source)) return 'code';
 
   if (
     source.kind === 'pdf' ||
@@ -129,7 +124,7 @@ function previewKind(source: Source): PreviewKind | undefined {
     return source.kind;
 }
 
-function OriginalFile({ source, kind }: { source: Source; kind: OriginalKind }) {
+function OriginalFile({ source, kind }: { source: Source; kind: MediaKind }) {
   const original = useQuery(orpc.sources.sourceExport.queryOptions({ input: { id: source.id } }));
 
   if (original.error)
@@ -139,8 +134,6 @@ function OriginalFile({ source, kind }: { source: Source; kind: OriginalKind }) 
 
   const { bytes } = original.data;
 
-  if (kind === 'markdown') return <OriginalMarkdown bytes={bytes} />;
-
   return (
     <OriginalMedia
       key={digestHex(original.data.source.sha256)}
@@ -149,12 +142,6 @@ function OriginalFile({ source, kind }: { source: Source; kind: OriginalKind }) 
       bytes={bytes}
     />
   );
-}
-
-function OriginalMarkdown({ bytes }: { bytes: Uint8Array }) {
-  const { readerFontSize } = useWorkspacePreferences();
-
-  return <SourceReader.Markdown bytes={bytes} fontSize={readerFontSize} />;
 }
 
 function OriginalMedia({

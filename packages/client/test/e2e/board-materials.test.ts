@@ -166,7 +166,7 @@ test('Board materials markdown preview', async ({
   const reader = page.locator('[data-materials-reader]');
 
   await page.goto(library.path(library.summary));
-  const visible = reader.getByRole('heading', { name: 'Glycolysis', exact: true });
+  const visible = reader.getByText('# Glycolysis', { exact: true });
 
   await expectScreenshot('materials', {
     ready: () => expect(visible).toBeVisible()

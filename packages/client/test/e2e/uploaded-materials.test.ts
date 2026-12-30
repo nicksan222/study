@@ -69,7 +69,7 @@ test('Open original materials from their subject', async ({
   await expect(standalone).toBeVisible();
   await standalone.focus();
   await standalone.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
+  await expect(page.getByText('# Field observations', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
 
   await page.getByRole('button', { name: copy.ReaderOriginal }).click();
@@ -83,7 +83,7 @@ test('Open original materials from their subject', async ({
   ).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
+  await expect(page.getByText('# Field observations', { exact: true })).toBeVisible();
   await expect(standalone).toHaveAttribute('aria-current', 'page');
   await expectScreenshot('subject-files', {
     ready: async () => {
@@ -97,7 +97,7 @@ test('Open original materials from their subject', async ({
   await expect(page.getByRole('heading', { name: attachment.name, exact: true })).toBeVisible();
   await expect(standalone).toBeVisible();
   await expect(sidebar.getByText(attachment.name, { exact: true })).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
+  await expect(page.getByText('# Field observations', { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.goto(`/projects/${project.id}/notes/${note!.id}`);
@@ -120,8 +120,8 @@ test('Open original materials from their subject', async ({
 
   await expect(historicalFile).toHaveAccessibleDescription(readyTextMetadata);
   await historicalFile.click();
-  await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
-  await expect(page.locator('[data-materials-reader] strong')).toHaveText('trees');
+  await expect(page.getByText('# Field observations', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-materials-reader] pre')).toContainText('Three **trees** were');
 
   const unassigned = await rpc.client.sources.create({
     name: 'unassigned.md',
@@ -138,7 +138,7 @@ test('Open original materials from their subject', async ({
   await looseFile.click();
   await expect(page).toHaveURL(/\/sources\/\d+\?fromUploads=1$/);
   await expect(looseFile).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
+  await expect(page.getByText('# Field observations', { exact: true })).toBeVisible();
 
   await page.getByRole('combobox', { name: copy.UploadedMaterialsAll }).click();
   await page.getByRole('option', { name: project.name, exact: true }).click();
@@ -180,7 +180,7 @@ test('Open original materials from their subject', async ({
   });
 });
 
-test('Render original GitHub Flavored Markdown in Materials', async ({
+test('Read a Markdown material as written in Materials', async ({
   page,
   rpc,
   expect,
@@ -216,40 +216,25 @@ test('Render original GitHub Flavored Markdown in Materials', async ({
     '<img src="https://example.com/raw.svg" alt="Raw sample">'
   ].join('\r\n');
   const bytes = new TextEncoder().encode(original);
-  const file = await rpc.client.sources.create({
+  const lecture = await rpc.client.sources.create({
     projectId: subject.id,
     name: 'lecture.md',
     bytes
   });
 
-  await page.goto(`/projects/${subject.id}/sources/${file.id}?fromUploads=1`);
+  await page.goto(`/projects/${subject.id}/sources/${lecture.id}?fromUploads=1`);
   const reader = page.locator('[data-materials-reader]');
 
-  // Markdown opens on its rendered original; the reader has no view toggles.
-  await expect(reader.locator('button[aria-pressed]')).toHaveCount(0);
-  await expect(reader.getByRole('heading', { name: 'Field notebook', level: 1 })).toBeVisible();
-  await expect(reader.getByRole('table').getByRole('cell', { name: 'Mitosis' })).toBeVisible();
-  await expect(reader.getByText('Inspect the slide', { exact: true })).toBeVisible();
-  await expect(reader.getByRole('checkbox').first()).toBeChecked();
-  await expect(reader.getByRole('checkbox').last()).toBeDisabled();
-  await expect(reader.locator('blockquote')).toHaveText('Keep the field notes.');
-  await expect(reader.locator('strong')).toHaveText('class');
-  await expect(reader.locator('em')).toHaveText('review');
-  await expect(reader.locator('pre code')).toHaveText('const stages = 4;');
-  const reference = reader.getByRole('link', { name: 'Reference' });
-  const code = reader.locator('pre');
+  const file = reader.getByRole('figure', { name: lecture.name, exact: true });
+  const wrap = file.getByRole('button', { name: copy.MaterialWrapLines, exact: true });
 
-  await expect(reference).toHaveAttribute('href', 'https://example.com/study');
-  await expect(reference).toHaveAttribute('rel', 'noopener noreferrer');
-  await reference.focus();
-  await reference.press('Tab');
-  await expect(code).toBeFocused();
-  await code.press('Tab');
-  await expect(reader.locator('.source-markdown-table')).toBeFocused();
-  await expect(reader.getByText('Unsafe destination')).toBeVisible();
-  await expect(reader.getByRole('link', { name: 'Unsafe destination' })).toHaveCount(0);
-  await expect(reader.getByText('Remote sample')).toBeVisible();
-  await expect(reader.getByRole('img')).toHaveCount(0);
+  // The file shows its own characters: nothing it links to or embeds becomes live.
+  await expect(file.locator('pre')).toHaveText(original.replaceAll('\r\n', '\n'), {
+    useInnerText: false
+  });
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(file.getByRole('link')).toHaveCount(0);
+  await expect(file.getByRole('img')).toHaveCount(0);
   const extracted = page.getByRole('dialog', { name: copy.UploadedMaterialsText, exact: true });
 
   await reader
@@ -268,15 +253,13 @@ test('Render original GitHub Flavored Markdown in Materials', async ({
   await setDevice('phone');
   await page.reload();
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
-  await expect(reader.getByRole('heading', { name: 'Field notebook', level: 1 })).toBeVisible();
-  const table = reader.getByRole('table');
-
-  await table.scrollIntoViewIfNeeded();
+  await expect(file.getByText('# Field notebook', { exact: true })).toBeVisible();
+  // Plain text shows first, so colour is the sign that the grammar has loaded.
   await expectScreenshot('markdown', {
-    ready: async () => {
-      await expect(table).toBeInViewport({ ratio: 0.99 });
-      await expect(reader.getByRole('checkbox').first()).toBeChecked();
-    }
+    ready: () =>
+      expect(
+        file.locator('pre span span').filter({ hasText: 'Field notebook' }).first()
+      ).toBeVisible()
   });
 });
 
@@ -313,9 +296,9 @@ test('Edit a Markdown material without leaving its reader', async ({
   expect(await Bun.file(await (await download).path()).text()).toBe(
     '# Second draft\r\n\r\nReady to study.'
   );
-  await expect(page.getByRole('heading', { name: 'Second draft' })).toBeVisible();
+  await expect(page.getByText('# Second draft', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Second draft' })).toBeVisible();
+  await expect(page.getByText('# Second draft', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit file', exact: true }).click();
   await input.fill('discarded');
   await page.getByRole('button', { name: copy.Cancel, exact: true }).click();

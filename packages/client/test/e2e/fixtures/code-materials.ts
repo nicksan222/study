@@ -92,8 +92,46 @@ const page = `<!doctype html>
 </html>
 `;
 
+const plan = `# Revision plan: cell division
+
+Work through these **before Thursday**, then compare answers with [the marking guide](https://example.com/guide). The slide counts in part two come from our own practical, so check them against the lab notebook rather than the textbook figures.
+
+## Phases to recognise
+
+1. *Prophase*: chromosomes condense
+2. *Metaphase*: chromosomes line up at the equator
+
+- [x] Label the onion root tip slides
+- [ ] Redraw anaphase from memory
+
+> The mitotic index is the share of cells that are dividing.
+
+| Slide | Counted | Dividing |
+| ----- | ------: | -------: |
+| A     |     212 |       31 |
+| B     |     240 |       28 |
+
+\`\`\`python
+index = dividing / counted
+\`\`\`
+`;
+
+const handout = `OSMOSIS IN POTATO CORES - PRACTICAL NOTES
+
+Aim: find the sucrose concentration at which potato tissue neither gains nor loses mass, and use it to estimate the water potential of the cells.
+
+Conc. (mol/dm3)    Start (g)    End (g)
+0.0                2.41         2.79
+0.2                2.38         2.52
+0.4                2.44         2.31
+
+Blot every core the same way before weighing. Surface water adds up to 0.05 g.
+`;
+
 export const codeMaterials = {
   python: { name: 'mitotic_index.py', code: measurements },
   typescript: { name: 'transfer.ts', code: transfer },
-  html: { name: 'water-cycle.html', code: page }
+  html: { name: 'water-cycle.html', code: page },
+  markdown: { name: 'revision-plan.md', code: plan },
+  text: { name: 'osmosis-notes.txt', code: handout }
 };
