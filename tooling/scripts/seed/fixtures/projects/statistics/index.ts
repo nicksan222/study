@@ -1,5 +1,6 @@
 import { textFile } from '#tooling/seed/builders/content';
-import { createProject, createSource } from '#tooling/seed/harnesses/index';
+import { errorTypes, pValueMyth } from '#tooling/seed/fixtures/shorts/statistics';
+import { createProject, createShorts, createSource } from '#tooling/seed/harnesses/index';
 import type { SeedHarness } from '#tooling/seed/harnesses/index';
 
 import { createStatisticsMaterials } from './materials.ts';
@@ -26,4 +27,7 @@ export function createStatistics(seed: SeedHarness) {
   const materials = createStatisticsMaterials(project);
 
   createStatisticsNotes(project, { ...sources, ...pages, ...materials });
+
+  createShorts(project, pValueMyth, { sources: [sources.testing] });
+  createShorts(project, errorTypes, { sources: [sources.testing] });
 }

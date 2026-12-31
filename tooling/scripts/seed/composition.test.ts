@@ -83,7 +83,12 @@ test.for([
   {
     fixture: 'note',
     create: (project: ProjectHarness, source: Created<SourceId>) =>
-      createNote(project, { title: 'Wrong project', exchanges: [], daysAgo: 1, sources: [source] })
+      createNote(project, {
+        title: 'Wrong project',
+        body: 'Uses a source from another project.',
+        daysAgo: 1,
+        sources: [source]
+      })
   },
   {
     fixture: 'short',

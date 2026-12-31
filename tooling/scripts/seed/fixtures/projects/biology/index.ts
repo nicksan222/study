@@ -1,5 +1,6 @@
 import { assetFile, document, paragraph, textFile } from '#tooling/seed/builders/content';
-import { createProject, createSource } from '#tooling/seed/harnesses/index';
+import { anaphase, sodiumPump } from '#tooling/seed/fixtures/shorts/biology';
+import { createProject, createShorts, createSource } from '#tooling/seed/harnesses/index';
 import type { SeedHarness } from '#tooling/seed/harnesses/index';
 
 import { createBiologyMaterials } from './materials.ts';
@@ -34,5 +35,9 @@ export function createBiology(seed: SeedHarness) {
   const materials = createBiologyMaterials(project);
 
   createBiologyNotes(project, { ...sources, ...pages, ...materials });
-  createMitosisMaterials(project);
+
+  const { metaphase } = createMitosisMaterials(project);
+
+  createShorts(project, sodiumPump, { sources: [sources.transport] });
+  createShorts(project, anaphase, { sources: [metaphase], pictures: [metaphase] });
 }

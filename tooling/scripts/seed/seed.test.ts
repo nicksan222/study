@@ -61,10 +61,10 @@ test('replaces all existing content with readable, linked pages and repeatable s
         .all()
         .every((row) => row.status === 'published')
     ).toBe(true);
-    expect(db.orm.get(sql`SELECT count(*) n FROM pages`)?.n).toBe(11n);
-    expect(db.orm.get(sql`SELECT count(*) n FROM material_flashcard_entries`)?.n).toBe(20n);
-    expect(db.orm.get(sql`SELECT count(*) n FROM material_quiz_questions`)?.n).toBe(15n);
-    expect(db.orm.get(sql`SELECT count(*) n FROM messages`)?.n).toBe(102n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM pages`)?.n).toBe(16n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM material_flashcard_entries`)?.n).toBe(100n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM material_quiz_questions`)?.n).toBe(40n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM messages`)?.n).toBe(175n);
     expect(db.orm.get(sql`SELECT count(*) n FROM short_requests`)?.n).toBe(9n);
     expect(db.orm.get(sql`SELECT count(*) n FROM shorts`)?.n).toBe(10n);
     expect(db.orm.get(sql`SELECT count(*) n FROM short_videos`)?.n).toBe(9n);

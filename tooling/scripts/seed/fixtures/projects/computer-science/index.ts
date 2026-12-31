@@ -1,5 +1,6 @@
 import { textFile } from '#tooling/seed/builders/content';
-import { createProject, createSource } from '#tooling/seed/harnesses/index';
+import { transactions } from '#tooling/seed/fixtures/shorts/computer-science';
+import { createProject, createShorts, createSource } from '#tooling/seed/harnesses/index';
 import type { SeedHarness } from '#tooling/seed/harnesses/index';
 
 import { createComputerScienceMaterials } from './materials.ts';
@@ -27,4 +28,6 @@ export function createComputerScience(seed: SeedHarness) {
   const materials = createComputerScienceMaterials(project);
 
   createComputerScienceNotes(project, { ...sources, ...pages, ...materials });
+
+  createShorts(project, transactions, { sources: [sources.transactions] });
 }

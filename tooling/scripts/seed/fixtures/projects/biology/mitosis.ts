@@ -68,7 +68,7 @@ export function createMitosisMaterials(project: ProjectHarness) {
 
   const metaphase = createSource(
     project,
-    assetFile(new URL('../files/mitosis/metaphase.png', import.meta.url), document(phases))
+    assetFile(new URL('../../files/mitosis/metaphase.png', import.meta.url), document(phases))
   );
 
   for (const [name, blocks] of [

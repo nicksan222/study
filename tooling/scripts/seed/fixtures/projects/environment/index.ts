@@ -1,5 +1,6 @@
 import { textFile } from '#tooling/seed/builders/content';
-import { createProject, createSource } from '#tooling/seed/harnesses/index';
+import { carbonJourney, unwritten } from '#tooling/seed/fixtures/shorts/environment';
+import { createProject, createShorts, createSource } from '#tooling/seed/harnesses/index';
 import type { SeedHarness } from '#tooling/seed/harnesses/index';
 
 import { createEnvironmentMaterials } from './materials.ts';
@@ -30,4 +31,7 @@ export function createEnvironment(seed: SeedHarness) {
   const materials = createEnvironmentMaterials(project);
 
   createEnvironmentNotes(project, { ...sources, ...pages, ...materials });
+
+  createShorts(project, carbonJourney, { sources: [sources.carbon] });
+  createShorts(project, unwritten, { sources: [sources.survey] });
 }

@@ -1,8 +1,9 @@
 export * from '#core/database';
 export * from '#core/database/bun';
+export { ReviewSchedulerService } from '#core/scheduling';
 export { stringify } from '#core/workflows';
 export * from '#schema';
-export { eq, sql } from 'drizzle-orm';
+export { asc, eq, sql } from 'drizzle-orm';
 
 export type { SequenceName } from '../../src/shorts/entities/short-sequence.entity.ts';
 export type { ShortStyle } from '../../src/shorts/entities/short-style.entity.ts';

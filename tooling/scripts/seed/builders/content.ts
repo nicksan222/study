@@ -99,5 +99,5 @@ export function assetFile(file: URL, extracted: Document | null): SourceFixture 
 /** Opens a directory of Markdown note bodies, one file per note. */
 export function noteBodies(directory: URL) {
   return (slug: string) =>
-    new TextDecoder().decode(fixture(new URL(`${slug}.md`, directory))).trimEnd();
+    new TextDecoder().decode(fixtureFile(new URL(`${slug}.md`, directory))).trimEnd();
 }
