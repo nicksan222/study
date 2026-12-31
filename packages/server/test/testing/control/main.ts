@@ -15,6 +15,7 @@ import { AGENT_INVOCATIONS } from '../../../src/core/ai/agent-invocations.tokens
 import { throwRpcFailure } from '../../../src/core/rpc/failures.ts';
 import { SpeechRecognitionStrategy } from '../../../src/voice/strategies/speech-recognition.strategy.ts';
 import { createTestApp, speechRecognitionStrategies, TestClock } from '../create-test-app.ts';
+import { ScriptedNarrator, serveVoice, voiceUrl } from '../narrator.ts';
 import { launchOptionsSchema } from './contract.ts';
 import { remoteFetch, remoteInvocations, remoteSpeech } from './remote.ts';
 import { controlRouter } from './router.ts';
@@ -25,7 +26,10 @@ const [recognition] = speechRecognitionStrategies;
 
 if (options.voice && !recognition) throw new Error('No speech recognition model is registered');
 
-const fetch = remoteFetch(options.peer);
+const peerFetch = remoteFetch(options.peer);
+
+const fetch: typeof peerFetch = (input, init) =>
+  options.narrator && new Request(input).url === voiceUrl ? serveVoice() : peerFetch(input, init);
 
 const clock = new TestClock(options.wallTime);
 
@@ -38,6 +42,8 @@ const app = await createTestApp({
   configure(builder) {
     if (options.ai)
       builder.overrideProvider(AGENT_INVOCATIONS).useValue(remoteInvocations(options.peer));
+
+    if (options.narrator) new ScriptedNarrator().configure(builder);
 
     if (options.voice && recognition) {
       builder

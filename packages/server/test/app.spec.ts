@@ -42,6 +42,7 @@ describe('every procedure group answers over HTTP', () => {
     ['projects', () => client.projects.list({ limit: 1 })],
     ['recordings', () => client.recordings.list({ limit: 1 })],
     ['settings', () => client.settings.workspacePreferences({})],
+    ['shorts', () => client.shorts.list({ limit: 1 })],
     ['sources', () => client.sources.conversionStrategies({})],
     ['system', () => client.system.health({})],
     ['themes', () => client.themes.selectedTheme({})],

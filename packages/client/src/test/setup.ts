@@ -24,6 +24,25 @@ if (typeof window !== 'undefined') {
   }
 
   globalThis.ResizeObserver = ResizeObserverStub;
+
+  class IntersectionObserverStub {
+    readonly root = null;
+    readonly rootMargin = '';
+    readonly scrollMargin = '';
+    readonly thresholds = [];
+
+    observe() {}
+
+    unobserve() {}
+
+    disconnect() {}
+
+    takeRecords() {
+      return [];
+    }
+  }
+
+  globalThis.IntersectionObserver = IntersectionObserverStub;
   Element.prototype.getAnimations = () => [];
 
   window.scrollTo = vi.fn();

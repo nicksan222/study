@@ -4,6 +4,8 @@ import type { z } from 'zod';
 
 import type { AgentRuleKey, Language, ModelTier } from '#settings/api';
 
+import type { AgentSkill } from './agent-skill.ts';
+
 /**
  * One part of a user message, in the `ai` SDK's content-part shapes. An image is a file part with
  * an `image/*` media type.
@@ -16,7 +18,7 @@ export type AgentPrompt = string | readonly AgentPart[];
 /**
  * A typed model task. Subclasses are injectable providers of the feature that owns the task and
  * declare everything a run needs: the model tier, the instructions, the input and output schemas,
- * the user rules that may refine it and the tool classes it may call.
+ * the user rules that may refine it, the skills it applies and the tool classes it may call.
  *
  * An agent without `output` answers in text; one with `output` answers with a validated object.
  * `prompt` returns text, or message parts when the model must read a file or an image.
@@ -35,6 +37,8 @@ export abstract class Agent<Input = unknown, Output = string> {
   readonly output?: z.ZodType<Output>;
   /** User rules appended to the instructions, in order. */
   readonly rules: readonly AgentRuleKey[] = [];
+  /** Shared know-how appended to the instructions, in order. */
+  readonly skills: readonly AgentSkill[] = [];
   /** Tool providers with `@AgentFunction()` methods, or `WebSearchTool`. */
   readonly tools: readonly Type[] = [];
 

@@ -3,9 +3,9 @@ import { test } from '@study/tooling/testing/unit';
 import type { UnitAssert, UnitTestContext } from '@study/tooling/testing/unit';
 import { $ } from 'bun';
 
-import { manifestProblem, readinessUrl, smokeRuntime, speechInitialized } from './smoke-runtime';
+import { manifestProblem, readinessUrl, smokeRuntime, workerInitialized } from './smoke-runtime';
 
-// Stands in for the bundled Bun: answers the speech probe, the API probe and the server.
+// Stands in for the bundled Bun: answers the worker probes, the API probe and the server.
 const fakeBun = `#!/usr/bin/env bun
 const [entry, ...rest] = Bun.argv.slice(2);
 if (entry.endsWith('worker.ts')) {
@@ -86,11 +86,11 @@ test.for([
   [0, '[true]', false],
   [0, 'not json', false]
 ] as const)(
-  'speech exit %i with %s counts as initialized: %s',
+  'worker exit %i with %s counts as initialized: %s',
   ([exit, stdout, expected], { assert: assertions }) => {
     const assert: UnitAssert = assertions;
 
-    assert.equal(speechInitialized(exit, stdout), expected);
+    assert.equal(workerInitialized(exit, stdout), expected);
   }
 );
 

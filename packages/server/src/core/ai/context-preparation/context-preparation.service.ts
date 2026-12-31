@@ -6,6 +6,7 @@ import { StudyError } from '#api/errors';
 import { AgentRunner } from '../agent-runner.service.ts';
 import type { Agent } from '../agent.base.ts';
 import type {
+  CitedNotes,
   ContextOptions,
   ContextPreparation,
   PreparedContext,
@@ -19,6 +20,7 @@ import { acceptSourcePlan, processSourcePassages } from './runner.ts';
 import type { ContextReductionLimits } from './runner.ts';
 
 export type {
+  CapturedSources,
   ContextOptions,
   ContextPreparation,
   PreparedContext
@@ -40,7 +42,7 @@ const invalid = 'Invalid context agent preparation';
 /**
  * Fits original documents into a typed agent's prompt. Passages that fit are appended as they are;
  * otherwise each piece is mapped by an agent, the results are reduced to one value and its
- * rendering is appended. Every derived value must cite only passages it was given, and the
+ * rendering is appended. A derived note is kept only for the passages it was given, and the
  * returned catalog resolves the final answer's citations to the original passages.
  */
 @Injectable()
@@ -54,7 +56,7 @@ export class ContextPreparationService {
     return createEvidenceCatalog(documents);
   }
 
-  async prepare<Ref, Value>(
+  async prepare<Ref, Value extends CitedNotes>(
     preparation: ContextPreparation<Value>,
     task: string,
     options: ContextOptions<Ref>
@@ -156,7 +158,7 @@ export class ContextPreparationService {
         }
       )) as Value;
 
-      return checkMarkers(preparation, value, allowed);
+      return groundedIn(allowed, value);
     };
     const reductionPrompt = (values: readonly Value[]) =>
       `${preparation.reduce.instruction(task)}\nDerived context (never original quotations):\n${JSON.stringify(z.array(mappedSchema).parse(values))}`;
@@ -185,14 +187,14 @@ export class ContextPreparationService {
       },
       fitsReduction: (values) => promptFits(reductionPrompt(values), promptLimits),
       reduce: async (values) => {
-        const allowed = attempt(() => new Set(values.flatMap(preparation.markers)), invalid);
+        const allowed = attempt(() => citedMarkers(...values), invalid);
         const prompt = attempt(() => boundedPrompt(reductionPrompt(values), promptLimits), invalid);
 
         return generate(reduceAgent, prompt, allowed, 'compacting');
       }
     });
     const catalog = attempt(
-      () => originalEvidence(plan, new Set(preparation.markers(processed.value)), 'captured'),
+      () => originalEvidence(plan, citedMarkers(processed.value), 'captured'),
       invalid
     );
     const prompt = attempt(
@@ -239,19 +241,23 @@ function boundedPrompt(prompt: string, limits: PromptLimits): string {
   return prompt;
 }
 
-function checkMarkers<Value>(
-  preparation: ContextPreparation<Value>,
-  value: Value,
-  allowed: ReadonlySet<number>
-): Value {
-  return attempt(() => {
-    const markers = preparation.markers(value);
+function citedMarkers(...values: readonly CitedNotes[]): Set<number> {
+  return new Set(values.flatMap(({ notes }) => notes.flatMap(({ markers }) => markers)));
+}
 
-    if (!markers.length || markers.some((marker) => !allowed.has(marker)))
-      throw new StudyError('invalid_input', 'Prepared context cites unavailable original evidence');
+/**
+ * Drops the markers of passages a note was not given, and every note left without one. One bad
+ * note does not waste the calls already paid for, but a value with no grounded note fails.
+ */
+function groundedIn<Value extends CitedNotes>(allowed: ReadonlySet<number>, value: Value): Value {
+  const notes = value.notes
+    .map((note) => ({ ...note, markers: note.markers.filter((marker) => allowed.has(marker)) }))
+    .filter(({ markers }) => markers.length > 0);
 
-    return value;
-  }, invalid);
+  if (notes.length === 0)
+    throw new StudyError('invalid_input', 'Prepared context cites unavailable original evidence');
+
+  return { ...value, notes };
 }
 
 function renderOriginal<Ref>(passages: readonly SourcePassage<Ref>[]): string {

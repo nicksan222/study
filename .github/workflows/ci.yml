@@ -180,6 +180,8 @@ jobs:
       - name: 🥟 Prepare Bun, dependencies and task cache
         id: setup
         uses: ./.github/actions/setup-javascript
+      - name: 🎞️ Install the video decoder and the Japanese and Thai letters the tests check pictures with
+        run: bun tooling/scripts/ci/apt-install.ts ffmpeg fonts-noto-cjk fonts-freefont-ttf
       - name: 🧪 Test feature services, RPC and workflows
         run: bun run ci:server
       - name: 💾 Test schema, migrations and persistence

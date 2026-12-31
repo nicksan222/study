@@ -1,0 +1,664 @@
+/* The feed has no context card beside it, so it takes the whole page. */
+.ui-workspace[data-variant='practice']:has(.ui-shorts) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.ui-shorts {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.ui-shorts-feed {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  container: shorts / size;
+  outline-offset: -2px;
+}
+
+.ui-shorts-feed:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-shorts-feed {
+    scroll-behavior: smooth;
+  }
+}
+
+.ui-shorts-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1.75rem;
+  block-size: 100cqh;
+  padding: 1.25rem;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.ui-shorts-stage {
+  position: relative;
+  grid-column: 2;
+  place-self: center;
+  block-size: min(100cqh - 2.5rem, (100cqw - 2.5rem) * 16 / 9);
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.ui-shorts-details {
+  display: flex;
+  flex-direction: column;
+  align-self: end;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-inline-size: 20rem;
+  padding-block-end: 0.5rem;
+}
+
+.ui-shorts-steps {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  inset-inline-end: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  translate: 0 -50%;
+}
+
+/* Without room beside the frame, its details sit in a strip below it. */
+@container shorts (inline-size < 62rem) {
+  .ui-shorts-slide {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+    padding: 0.625rem;
+  }
+
+  .ui-shorts-stage {
+    grid-column: 1;
+    block-size: min(100cqh - 6.5rem, (100cqw - 1.25rem) * 16 / 9);
+  }
+
+  .ui-shorts-details {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    max-inline-size: none;
+    min-block-size: 4rem;
+    padding: 0 0.25rem;
+  }
+
+  .ui-short-actions {
+    flex: none;
+  }
+}
+
+/* On a phone the button's icon stands alone, leaving the row to the title. */
+@container shorts (inline-size < 30rem) {
+  .ui-short-action-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (width < 48rem), (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+  .ui-shorts-steps {
+    display: none;
+  }
+}
+
+.ui-short-player,
+.ui-short-player video {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.ui-short-player video {
+  object-fit: cover;
+}
+
+.ui-short-toggle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ui-short-toggle:disabled {
+  cursor: default;
+}
+
+.ui-short-toggle:focus-visible {
+  border-radius: 1.125rem;
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.ui-short-toggle-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--theme-black) 62%, transparent);
+  color: var(--theme-white);
+  transition: opacity var(--ui-animation-duration, 150ms);
+}
+
+.ui-short-toggle-mark svg {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.ui-short-toggle:disabled .ui-short-toggle-mark,
+[data-playback='playing'] .ui-short-toggle:not(:focus-visible) .ui-short-toggle-mark {
+  opacity: 0;
+}
+
+.ui-short-position {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  inline-size: 100%;
+  block-size: 1.25rem;
+  appearance: none;
+  background: linear-gradient(
+      to right,
+      var(--theme-white) calc(var(--played) * 100%),
+      color-mix(in oklab, var(--theme-black) 45%, transparent) 0
+    )
+    bottom / 100% 0.25rem no-repeat;
+  cursor: pointer;
+}
+
+.ui-short-position:is(:hover, :focus-visible) {
+  background-size: 100% 0.5rem;
+}
+
+.ui-short-position::-webkit-slider-thumb {
+  inline-size: 0.25rem;
+  block-size: 1.25rem;
+  appearance: none;
+}
+
+.ui-short-position::-moz-range-thumb {
+  inline-size: 0.25rem;
+  border: 0;
+  background: none;
+}
+
+.ui-short-sound {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-end: 0.75rem;
+}
+
+.ui-short-question {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  block-size: 100%;
+  padding: 1.5rem;
+  overflow-y: auto;
+  background: var(--card);
+}
+
+.ui-short-question-heading {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.ui-short-question h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.ui-short-question ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ui-short-question li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ui-short-question li button:not([aria-disabled='true']):hover {
+  background: var(--accent);
+}
+
+.ui-short-question li button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ui-short-question li button[aria-disabled='true'] {
+  cursor: default;
+}
+
+.ui-short-question [data-mark='right'] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success-foreground);
+}
+
+.ui-short-question [data-mark='wrong'] {
+  border-color: var(--destructive);
+  color: var(--destructive-foreground);
+}
+
+.ui-short-question svg {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.ui-short-question-outcome {
+  min-block-size: 1.5em;
+}
+
+.ui-shorts-notice {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  block-size: 100%;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.ui-short-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.ui-short-part {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.ui-short-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ui-short-about {
+  display: grid;
+  gap: 1rem;
+}
+
+.ui-short-about h3 {
+  font-weight: 600;
+}
+
+.ui-short-about p {
+  max-inline-size: 65ch;
+  white-space: pre-line;
+}
+
+/* The picture that fills what the video leaves of a phone's screen. */
+.ui-short-backdrop {
+  display: none;
+}
+
+/* A phone gives the feed its whole screen, and the page's controls float over it. */
+@media (max-width: 640px) and (orientation: portrait), (max-height: 480px) and (pointer: coarse) {
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) {
+    display: block;
+    padding: 0;
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .ui-workspace-body {
+    block-size: 100%;
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .study-workspace-header {
+    position: absolute;
+    inset: 0.5rem 0 auto;
+    block-size: 2.75rem;
+    justify-content: flex-end;
+    margin: 0;
+    padding-inline: 0.5rem;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .study-workspace-header > * {
+    pointer-events: auto;
+  }
+
+  /* The heading still names the page to a screen reader. */
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .study-workspace-header > h1 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-inline-size: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts)
+    > .study-workspace-header
+    > :is(.study-workspace-parent, .study-workspace-separator, .study-workspace-icon) {
+    display: none;
+  }
+
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle {
+    inset: 0.5rem auto auto 0.5rem;
+  }
+
+  /* Any video, light or dark, can lie beneath these, so they bring their own ground. */
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle,
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button'],
+  .ui-shorts-slide:has(.ui-short-player) [data-slot='button'] {
+    --control-icon-color: currentColor;
+    border-color: transparent;
+    border-radius: 1.375rem;
+    background: color-mix(in oklab, var(--theme-black) 58%, transparent);
+    box-shadow: none;
+    color: var(--theme-white);
+  }
+
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button']::before,
+  .ui-shorts-slide:has(.ui-short-player) [data-slot='button']::before {
+    box-shadow: none;
+  }
+
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle:focus-visible,
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button']:focus-visible,
+  .ui-shorts-slide:has(.ui-short-player) [data-slot='button']:focus-visible {
+    outline: 2px solid var(--theme-white);
+    outline-offset: 2px;
+  }
+
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle,
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button'],
+  .ui-shorts-slide [data-slot='button'] {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .ui-shorts-slide {
+    padding: 0;
+  }
+
+  .ui-shorts-stage {
+    border-radius: 0;
+  }
+
+  /* What does not fit starts at the top and scrolls. */
+  .ui-short-question {
+    justify-content: safe center;
+  }
+
+  .ui-shorts-notice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    overflow-y: auto;
+  }
+
+  .ui-shorts-notice > .ui-error-state {
+    flex: none;
+    min-block-size: 0;
+  }
+
+  .ui-short-toggle:focus-visible {
+    border-radius: 0;
+    outline-color: var(--theme-white);
+  }
+
+  /* The slides cover the feed's own outline, on a ground of any colour. */
+  .ui-shorts:has(> .ui-shorts-feed:focus-visible)::after {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--theme-white);
+    box-shadow: inset 0 0 0 2px var(--theme-black);
+    content: '';
+    pointer-events: none;
+  }
+
+  .ui-short-position {
+    block-size: 2.75rem;
+  }
+
+  .ui-short-position:focus-visible {
+    outline: 2px solid var(--theme-white);
+    outline-offset: -2px;
+  }
+
+  .ui-short-position::-webkit-slider-thumb {
+    block-size: 2.75rem;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  /* Every short is 9:16 with its caption between 85% and 93% of its height. */
+  .ui-shorts-slide {
+    --short-frame-size: min(100cqh, 100cqw * 16 / 9);
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    background: var(--card);
+  }
+
+  .ui-shorts-stage {
+    flex: 1;
+    place-self: stretch;
+    min-block-size: 0;
+    block-size: auto;
+    aspect-ratio: auto;
+    padding-block-start: 3.25rem;
+    background: none;
+  }
+
+  .ui-shorts-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-self: stretch;
+    gap: 0 0.75rem;
+    padding: 0.5rem 1rem calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  }
+
+  /* The note takes the whole width, under the actions as well. */
+  .ui-short-summary {
+    display: contents;
+  }
+
+  .ui-short-note {
+    grid-column: 1 / -1;
+  }
+
+  .ui-short-actions {
+    grid-area: 1 / 2 / span 2;
+    gap: 0.5rem;
+  }
+
+  /* A longer title would push the words over the caption; its dialog shows all of it. */
+  .ui-short-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    text-wrap: wrap;
+  }
+
+  .ui-short-question {
+    gap: 0.75rem;
+    padding-block: 0;
+  }
+
+  /* White words lie on it, before the picture has loaded too. */
+  .ui-shorts-slide:has(.ui-short-player) {
+    background: var(--theme-black);
+  }
+
+  .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-stage {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+  }
+
+  .ui-short-backdrop {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: bottom;
+    filter: blur(1.5rem);
+    scale: 1.15;
+  }
+
+  /*
+   * The whole frame is shown, since most phones are narrower than 9:16 and filling them would cut
+   * the words at both sides. It starts at the top, and what is left lies under its last lines.
+   */
+  .ui-short-player video {
+    position: relative;
+    object-fit: contain;
+    object-position: top;
+  }
+
+  /* Over the ground of the details, which would dim it. */
+  .ui-short-position {
+    z-index: 1;
+    inset-block-end: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Beside the navigation toggle, which has a fixed size, unlike the action at the other end. */
+  .ui-short-sound {
+    inset: 0.5rem auto auto 3.75rem;
+  }
+
+  /* Above the caption, on a ground that fades out before it. */
+  .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-details {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: calc(100cqh - var(--short-frame-size) * 0.85);
+    padding-block: 3rem 0.75rem;
+    background: linear-gradient(
+      to top,
+      transparent,
+      color-mix(in oklab, var(--theme-black) 72%, transparent) 1rem calc(100% - 3rem),
+      transparent
+    );
+    color: var(--theme-white);
+    pointer-events: none;
+  }
+
+  .ui-shorts-slide:has(.ui-short-player) .ui-short-actions {
+    pointer-events: auto;
+  }
+
+  .ui-shorts-slide:has(.ui-short-player) .ui-short-part {
+    color: inherit;
+  }
+
+  /* A tall phone leaves room for all of it under the caption. */
+  @container shorts (max-aspect-ratio: 19 / 40) {
+    .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-details {
+      inset-block-end: 0;
+      min-block-size: calc(100cqh - var(--short-frame-size) * 0.93);
+      padding-block: 1.5rem calc(env(safe-area-inset-bottom, 0px) + 2.75rem);
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        color-mix(in oklab, var(--theme-black) 72%, transparent) 1.75rem
+      );
+    }
+  }
+
+  /* The frame melts into its backdrop below the caption. */
+  @container shorts (max-aspect-ratio: 1 / 2) {
+    .ui-short-player video {
+      mask-image: linear-gradient(
+        to bottom,
+        var(--theme-black) calc(100cqw * 16 / 9 * 0.94),
+        transparent calc(100cqw * 16 / 9)
+      );
+    }
+  }
+
+  /* Close enough to 9:16 that filling the screen cuts only margins the drawing leaves empty. */
+  @container shorts (min-aspect-ratio: 1 / 2) and (max-aspect-ratio: 3 / 5) {
+    .ui-shorts-slide {
+      --short-frame-size: max(100cqh, 100cqw * 16 / 9);
+    }
+
+    .ui-short-player video {
+      object-fit: cover;
+      object-position: bottom;
+    }
+
+    .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-details {
+      inset-block-end: calc(var(--short-frame-size) * 0.15);
+    }
+  }
+}
+
+/* A phone on its side has the height for the frame and the width for its details. */
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+  .ui-shorts-slide {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .ui-shorts-stage {
+    grid-column: 2;
+    block-size: 100cqh;
+  }
+
+  /* Words need more width than the frame of a video has here. */
+  .ui-shorts-slide:not(:has(.ui-short-player)) > .ui-shorts-stage {
+    aspect-ratio: 1;
+  }
+
+  .ui-shorts-details {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0 1rem calc(env(safe-area-inset-bottom, 0px) + 1rem) 0;
+  }
+
+  .ui-short-actions {
+    flex-wrap: wrap;
+  }
+}

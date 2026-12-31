@@ -88,7 +88,21 @@
       "implements": "BackupHooks",
       "members": ["validateBackup", "sanitizeBackup", "backupScope", "backupRestoreBlocked"]
     },
-    { "extends": "TransformSuggestionAgent", "members": ["name"] }
+    { "extends": "TransformSuggestionAgent", "members": ["name"] },
+    // Called on the technique of a video's style, which is only known as a Technique.
+    {
+      "implements": "Technique",
+      "members": [
+        "coversWithFill",
+        "lightLines",
+        "mark",
+        "backdrop",
+        "sleeve",
+        "transition",
+        "surround",
+        "titleMark"
+      ]
+    }
   ],
   "boundaries": {
     "zones": [

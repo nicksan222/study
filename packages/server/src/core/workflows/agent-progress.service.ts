@@ -7,15 +7,24 @@ import { Clock } from '#core/clock';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 import { traceDetail } from '#core/observability';
-import { agentObservationSchema, agentProgressSchema, procedureTraceSchema } from '#workflows/api';
+import {
+  agentObservationSchema,
+  agentProgressSchema,
+  agentRunIdSchema,
+  procedureTraceSchema
+} from '#workflows/api';
 import type { AgentObservation, AgentProgress, AgentProgressInput } from '#workflows/api';
 
 import { AgentProgressRepository, toolsSchema } from './agent-progress.repository.ts';
 import type { AgentRunRecord } from './agent-progress.repository.types.ts';
-import type { AgentRunOwner, ProcedureObservation } from './agent-progress.service.types.ts';
+import type {
+  AgentRunOwner,
+  ProcedureObservation,
+  StepRun
+} from './agent-progress.service.types.ts';
 import { parseStored } from './schema-json.service.ts';
 
-export type { AgentRunOwner } from './agent-progress.service.types.ts';
+export type { AgentRunOwner, StepRun } from './agent-progress.service.types.ts';
 
 function progressOf({ run, executionStatus, usage }: AgentRunRecord): AgentProgress {
   return agentProgressSchema.parse({
@@ -132,6 +141,31 @@ export class AgentProgressService implements OnModuleInit {
     });
 
     return value;
+  }
+
+  /**
+   * Records one workflow step as a procedure below `parentRunId`, and hands the work what its
+   * agents need to report themselves below that step.
+   */
+  async traceStep<T>(
+    owner: AgentRunOwner,
+    signal: AbortSignal,
+    options: Omit<ProcedureObservation<T>, 'runId'>,
+    work: (run: StepRun) => Promise<T>
+  ): Promise<T> {
+    const { instanceId, step, attempt } = owner;
+    const runId = agentRunIdSchema.parse(`${instanceId}:${step}:${attempt}`);
+    const observe = async (event: AgentObservation) =>
+      this.observe(owner, {
+        ...event,
+        ...(event.trace && !event.trace.parentRunId
+          ? { trace: { ...event.trace, parentRunId: runId } }
+          : {})
+      });
+
+    return this.traceProcedure(owner, { ...options, runId }, async () =>
+      work({ signal, attempt, purpose: options.purpose, observe })
+    );
   }
 
   /** Marks runs left running by a stopped process as cancelled, keeping their output. */

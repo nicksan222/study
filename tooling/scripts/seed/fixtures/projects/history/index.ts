@@ -1,5 +1,6 @@
 import { textFile } from '#tooling/seed/builders/content';
-import { createProject, createSource } from '#tooling/seed/harnesses/index';
+import { nineteenthCentury } from '#tooling/seed/fixtures/shorts/history';
+import { createProject, createShorts, createSource } from '#tooling/seed/harnesses/index';
 import type { SeedHarness } from '#tooling/seed/harnesses/index';
 
 import { createHistoryMaterials } from './materials.ts';
@@ -27,4 +28,6 @@ export function createHistory(seed: SeedHarness) {
   const materials = createHistoryMaterials(project);
 
   createHistoryNotes(project, { ...sources, ...pages, ...materials });
+
+  createShorts(project, nineteenthCentury, { sources: [sources.timeline, sources.industry] });
 }

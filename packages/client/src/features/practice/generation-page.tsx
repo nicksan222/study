@@ -1,6 +1,6 @@
 import { StopIcon } from '@study/icons';
 import { sourceCount } from '@study/localization';
-import type { ErrorKind, MaterialGenerationSnapshot, MaterialVersionId } from '@study/server/api';
+import type { MaterialGenerationSnapshot, MaterialVersionId } from '@study/server/api';
 import {
   Button,
   ErrorState,
@@ -16,26 +16,12 @@ import { Link, Navigate, useParams, useSearch } from '@tanstack/react-router';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { AgentActivityHistory } from '../agent-progress';
+import { AgentActivityHistory, generationFailures } from '../agent-progress';
 import { PracticeSurface } from './landing';
 import { generationKinds } from './sidebar-generations';
 import { useGenerationControls } from './sidebar-generations.queries';
 
 type Generation = MaterialGenerationSnapshot;
-
-const failures = {
-  auth: 'PracticeGenerationFailureAuth',
-  cancelled: 'PracticeGenerationFailureCancelled',
-  config: 'PracticeGenerationFailureConfig',
-  internal: 'PracticeGenerationFailureInternal',
-  invalid_input: 'PracticeGenerationFailureInvalidInput',
-  model_unavailable: 'PracticeGenerationFailureModelUnavailable',
-  not_enough: 'PracticeGenerationFailureNotEnough',
-  not_found: 'PracticeGenerationFailureNotFound',
-  rate_limited: 'PracticeGenerationFailureRateLimited',
-  transient: 'PracticeGenerationFailureTransient',
-  unsupported: 'PracticeGenerationFailureUnsupported'
-} as const satisfies Record<ErrorKind, string>;
 
 /** One practice generation: its steps while it works, and its recovery once it fails. */
 export function PracticeGenerationPage() {
@@ -129,7 +115,7 @@ function GenerationProgress({ generation }: { generation: Generation }) {
             ? 'PracticeGenerationFailedQuiz'
             : 'PracticeGenerationFailedFlashcards'
         )}
-        body={`${t(failures[failure])} ${t('PracticeGenerationFailedKept')}`}
+        body={`${t(generationFailures[failure])} ${t('PracticeGenerationFailedKept')}`}
         fact={t('PracticeGenerationKeptSources', {
           sources: sourceCount(locale, generation.inputs.length)
         })}

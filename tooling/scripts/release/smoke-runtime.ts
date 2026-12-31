@@ -1,6 +1,6 @@
 /**
  * Verifies the staged desktop runtime: bundled notices, no model or diagram dependencies,
- * a working speech backend, and a server that initializes, reopens and shuts down on EOF.
+ * working speech, voice and video workers, and a server that initializes, reopens and shuts down on EOF.
  *
  * Usage: `bun tooling/scripts/release/smoke-runtime.ts target/desktop-runtime`
  */
@@ -25,7 +25,7 @@ export function manifestProblem(manifest: Manifest, platform: NodeJS.Platform): 
 }
 
 /** Accepts only a clean exit that prints exactly `{"initialized": true}`. */
-export function speechInitialized(exitCode: number, stdout: string): boolean {
+export function workerInitialized(exitCode: number, stdout: string): boolean {
   if (exitCode !== 0) return false;
 
   try {
@@ -123,24 +123,32 @@ async function drain(
   return output;
 }
 
-async function probeSpeech(
+/** Workers with native or WebAssembly parts, and what stops working when one cannot start. */
+const nativeWorkers = [
+  ['speech', 'core/speech/bun/speech-worker.ts'],
+  ['voice', 'core/speech/bun/synthesis-worker.ts'],
+  ['video', 'shorts/rendering/support/bun/render-worker.ts']
+] as const;
+
+async function probeWorkers(
   bun: string,
   runtime: string,
   cwd: string,
   environment: Record<string, string | undefined>
 ): Promise<void> {
-  const speech = Bun.spawnSync(
-    [bun, `${runtime}/server/packages/server/src/core/speech/bun/speech-worker.ts`, '--probe'],
-    { cwd, env: environment, timeout: 60_000 }
-  );
-
-  const stdout = speech.stdout.toString();
-
-  if (!speechInitialized(speech.exitCode ?? 1, stdout))
-    throw new Error(
-      `Bundled speech runtime initialization failed (exit ${speech.exitCode}). ` +
-        `stdout=${stdout.trim()} stderr=${speech.stderr.toString().trim()}`
+  for (const [purpose, worker] of nativeWorkers) {
+    const probe = Bun.spawnSync(
+      [bun, `${runtime}/server/packages/server/src/${worker}`, '--probe'],
+      { cwd, env: environment, timeout: 60_000 }
     );
+    const stdout = probe.stdout.toString();
+
+    if (!workerInitialized(probe.exitCode ?? 1, stdout))
+      throw new Error(
+        `Bundled ${purpose} runtime initialization failed (exit ${probe.exitCode}). ` +
+          `stdout=${stdout.trim()} stderr=${probe.stderr.toString().trim()}`
+      );
+  }
 }
 
 async function runServer(
@@ -236,7 +244,7 @@ export async function smokeRuntime(
     await $`cp -R ${source}/server ${runtime}/server`;
 
     // Probe the production library, pinned ABI and backend setup without installing a model.
-    await probeSpeech(bun, runtime, temporary, inherited);
+    await probeWorkers(bun, runtime, temporary, inherited);
 
     const database = `${temporary}/study.sqlite`;
 

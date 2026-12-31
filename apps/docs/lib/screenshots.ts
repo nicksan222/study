@@ -65,6 +65,11 @@ export const screenshots = {
   'settings-general': desktop('board-settings-sections', 'settings-general'),
   'settings-writing': desktop('board-settings-sections', 'settings-writing', false),
   'settings-providers': desktop('board-settings-sections', 'settings-providers', false),
+  shorts: desktop(
+    'a-topic-becomes-a-narrated-short-that-plays-in-the-feed-and-survives-a-restart',
+    'ready-to-play',
+    false
+  ),
   'settings-flashcards': desktop('board-settings-sections', 'settings-flashcards', false),
   'settings-data': desktop('board-settings-sections', 'settings-data'),
   'settings-updates': desktop('board-settings-sections', 'settings-updates', false)

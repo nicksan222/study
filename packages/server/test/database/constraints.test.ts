@@ -156,6 +156,10 @@ test('message citations enforce unsigned 32 bit positive markers', async ({
   assert.strictEqual(db.select().from(schema.citations).all().length, 2);
 });
 
+/** Undoes the shorts migrations, which are newer than the libraries these tests recreate. */
+const dropShorts =
+  'DROP TABLE short_discards; DROP TABLE short_videos; DROP TABLE shorts; DROP TABLE short_requests;';
+
 test('retiring search indexes preserves messages, citations and snapshot compatibility', async ({
   onTestFinished,
   temporaryDirectory,
@@ -185,6 +189,7 @@ test('retiring search indexes preserves messages, citations and snapshot compati
   // Recreate a pre-upgrade library with a populated index and its old Drizzle receipts.
   first.exec(`
     DELETE FROM __drizzle_migrations WHERE name >= '20261213160814_retire_full_text_search';
+    ${dropShorts}
     DROP INDEX message_versions_history_idx;
     CREATE UNIQUE INDEX message_versions_message_id_number_unique ON message_versions(message_id, number);
     UPDATE __drizzle_migrations
@@ -230,7 +235,8 @@ test('retiring the library sync binding drops a stored binding and keeps the lib
 
   // Recreate a library at the previous migration that holds a binding.
   first.exec(`
-    DELETE FROM __drizzle_migrations WHERE name = '20261220173331_retire_library_sync_binding';
+    DELETE FROM __drizzle_migrations WHERE name >= '20261220173331_retire_library_sync_binding';
+    ${dropShorts}
     CREATE TABLE sync_binding (
       id integer PRIMARY KEY,
       provider text NOT NULL,

@@ -20,7 +20,9 @@ import {
   generationTestPlan,
   materialGenerationPrompt,
   materialNoveltyItems,
-  materialRepairFeedback
+  materialRepairFeedback,
+  planTask,
+  scriptTask
 } from '@study/server/testing/control';
 import type { ControlClient } from '@study/server/testing/control';
 import type { z } from 'zod';
@@ -261,8 +263,12 @@ export function createStudyMaterials(app: ControlClient, ai: AiMock) {
       flashcards: agents.flashcards,
       studyNotes: agents.studyNotes,
       quiz: agents.quiz,
-      writtenExam: agents.writtenExam
+      writtenExam: agents.writtenExam,
+      shortsPlan: agents.shortsPlan,
+      shortScript: agents.shortScript
     },
+    /** What the shorts agents are asked, in Study's own words. */
+    shortTasks: { plan: planTask, script: scriptTask },
     generate,
     failGeneration,
     history: generationTestHistory,

@@ -26,6 +26,10 @@ export interface Translate {
 }
 
 const plurals = {
+  short: {
+    english: { one: '{count} short', other: '{count} shorts' },
+    italian: { one: '{count} short', other: '{count} short' }
+  },
   file: {
     english: { one: '{count} file', other: '{count} files' },
     italian: { one: '{count} file', other: '{count} file' }

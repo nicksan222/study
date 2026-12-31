@@ -30,6 +30,19 @@ test('builds typed section links retaining the selected project and invokes navi
   expect(onNavigate).toHaveBeenCalledOnce();
 });
 
+test('gives shorts a page of their own beside practice', async ({ renderInRouter, expect }) => {
+  renderInRouter(
+    <SidebarNavigation section="shorts" settings={false} project="7" onNavigate={() => {}} />
+  );
+  const shorts = await screen.findByRole('link', { name: catalogs.english.Shorts });
+
+  expect(shorts).toHaveAttribute('href', '/shorts?project=7');
+  expect(shorts).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: catalogs.english.Practice })).not.toHaveAttribute(
+    'aria-current'
+  );
+});
+
 test('shows section totals', async ({ renderInRouter, expect }) => {
   renderInRouter(
     <SidebarNavigation

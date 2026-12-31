@@ -5,6 +5,7 @@ import { BunBackupsModule } from '#core/backups/bun';
 import { BunConfigModule } from '#core/config/bun';
 import { BunDatabaseModule } from '#core/database/bun';
 import { BunSpeechModule } from '#core/speech/bun';
+import { BunShortsModule } from '#shorts/bun';
 import { BunSyncModule } from '#sync/bun';
 
 /** The host module for the Bun process: every host port, implemented on Bun. */
@@ -15,6 +16,7 @@ import { BunSyncModule } from '#sync/bun';
     BunBackupsModule,
     BunSpeechModule,
     BunAiModule,
+    BunShortsModule,
     BunSyncModule
   ]
 })

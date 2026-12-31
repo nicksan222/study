@@ -36,6 +36,7 @@
 @import './components/switch-control.css';
 @import './components/ai-button.css';
 @import './components/usage.css';
+@import './components/shorts.css';
 @source "./";
 @source "../../client/src";
 

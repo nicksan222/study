@@ -1,4 +1,4 @@
-import { NoteIcon, QuizIcon, AssistantIcon, SourcesIcon } from '@study/icons';
+import { NoteIcon, QuizIcon, AssistantIcon, SourcesIcon, VideoSourceIcon } from '@study/icons';
 import type { ProjectId } from '@study/server/api';
 import { Sidebar } from '@study/ui';
 import { Link } from '@tanstack/react-router';
@@ -15,6 +15,7 @@ const sections = [
   ['/notes', 'notes', NoteIcon, 'Notes'],
   ['/uploads', 'uploads', SourcesIcon, 'UploadedMaterials'],
   ['/practice', 'practice', QuizIcon, 'Practice'],
+  ['/shorts', 'shorts', VideoSourceIcon, 'Shorts'],
   ['/assistant', 'assistant', AssistantIcon, 'Assistant']
 ] as const;
 

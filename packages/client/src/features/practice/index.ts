@@ -1,7 +1,9 @@
 export { QuizMaterialPage, FlashcardsMaterialPage } from './material-page';
+export { EvidenceList } from './material-sources';
 export { NotePracticeGenerationAction, PracticeGenerationAction } from './quiz-generation';
+export { ShortsGenerationAction } from './shorts-generation';
 export { ArchivedPracticeAction } from './archive-dialog';
-export { PracticeLanding } from './landing';
+export { PracticeLanding, PracticeSurface } from './landing';
 export { PracticeGenerationPage } from './generation-page';
 
 export { PracticeSidebarGenerations } from './sidebar-generations';

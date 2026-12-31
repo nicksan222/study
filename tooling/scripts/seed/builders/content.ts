@@ -14,7 +14,7 @@ for await (const file of new Bun.Glob('**/*').scan({ cwd: fixtureDirectory, abso
   fixtureBytes.set(file, new Uint8Array(await Bun.file(file).arrayBuffer()));
 }
 
-function fixture(file: URL): Uint8Array {
+export function fixtureFile(file: URL): Uint8Array {
   const bytes = fixtureBytes.get(Bun.fileURLToPath(file));
 
   if (!bytes) throw new Error(`Missing seed fixture: ${file}`);
@@ -88,16 +88,16 @@ export function textSource(name: string, text: string): SourceFixture {
 }
 
 export function textFile(file: URL): SourceFixture {
-  return textSource(basename(Bun.fileURLToPath(file)), new TextDecoder().decode(fixture(file)));
+  return textSource(basename(Bun.fileURLToPath(file)), new TextDecoder().decode(fixtureFile(file)));
 }
 
 /** Retains the original bytes, with extracted content when the sample has it. */
 export function assetFile(file: URL, extracted: Document | null): SourceFixture {
-  return { name: basename(Bun.fileURLToPath(file)), bytes: fixture(file), document: extracted };
+  return { name: basename(Bun.fileURLToPath(file)), bytes: fixtureFile(file), document: extracted };
 }
 
 /** Opens a directory of Markdown note bodies, one file per note. */
 export function noteBodies(directory: URL) {
   return (slug: string) =>
-    new TextDecoder().decode(fixture(new URL(`${slug}.md`, directory))).trimEnd();
+    new TextDecoder().decode(fixtureFile(new URL(`${slug}.md`, directory))).trimEnd();
 }

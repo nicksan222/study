@@ -11,6 +11,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useRecoveringNoteList } from '../note-workspace/note-reads';
 import { matchesSourceQuery, useSourceAge } from './source-row-details';
+import { maximumSources, SourceSelectionToggle, withInputs } from './source-selection-toggle';
 
 type NoteInput = Extract<ContentInput, { kind: 'note' }>;
 
@@ -30,16 +31,36 @@ export function NoteInputPicker({
   onCapturePending: (pending: boolean) => void;
 }) {
   const { t } = useI18n();
-  const age = useSourceAge(useNowMinute());
-  const { captures, capture, change } = useNoteCapture(project, onChange, onCapturePending);
+  const { capture, isSelected, select, clear } = useNoteCapture(
+    project,
+    inputs,
+    onChange,
+    onCapturePending
+  );
   const { state: notes, pagination: window } = useRecoveringNoteList(project);
 
-  const visible = (notes.data?.items ?? []).filter((note) =>
+  const { items = [], next } = notes.data ?? {};
+  const visible = items.filter((note) =>
     matchesSourceQuery(note.title || t('NoteUntitled'), query)
   );
+  const busy = disabled || capture.isPending;
+  const unselected = visible.flatMap((note) => (isSelected(note.id) ? [] : note.id));
 
   return (
-    <Settings.Section title={t('Notes')}>
+    <Settings.Section
+      title={t('Notes')}
+      actions={
+        <SourceSelectionToggle
+          group={t('Notes')}
+          selected={visible.length - unselected.length}
+          unselected={unselected.length}
+          total={inputs.length}
+          disabled={busy}
+          onSelect={() => select(unselected.slice(0, maximumSources - inputs.length))}
+          onClear={() => clear(visible.map((note) => note.id))}
+        />
+      }
+    >
       {notes.isPending && <Loading label={t('LoadingStudy')} layout="panel" />}
       {notes.isError && (
         <ErrorState
@@ -50,76 +71,120 @@ export function NoteInputPicker({
       )}
       {capture.isError && <ErrorState layout="inline" title={t('QuizInputsError')} />}
       <Settings.Group>
-        {visible.map((note) => {
-          const captured = captures.get(note.id);
-          const selected =
-            !!captured &&
-            inputs.some((input) => input.kind === 'note' && input.contextId === captured.contextId);
-
-          const title = note.title || t('NoteUntitled');
-
-          return (
-            <Settings.ToggleRow
-              key={String(note.id)}
-              icon={<NoteIcon />}
-              title={title}
-              description={age(note.updatedAt, 'PracticeSourceEdited', 'PracticeSourceEditedNow')}
-              checked={selected}
-              disabled={disabled || capture.isPending || (!selected && inputs.length >= 20)}
-              onCheckedChange={(checked) => change(note.id, checked, captured)}
-            />
-          );
-        })}
+        {visible.map((note) => (
+          <NoteInputRow
+            key={String(note.id)}
+            note={note}
+            selected={isSelected(note.id)}
+            full={inputs.length >= maximumSources}
+            disabled={busy}
+            onSelectedChange={(selected) => (selected ? select : clear)([note.id])}
+          />
+        ))}
       </Settings.Group>
       {notes.isSuccess && !visible.length && (
         <Settings.Feedback>
-          {t(notes.data?.items.length ? 'PracticeSourcesNoMatch' : 'PagesNoNotes')}
+          {t(items.length ? 'PracticeSourcesNoMatch' : 'PagesNoNotes')}
         </Settings.Feedback>
       )}
       <CursorWindowActions
         {...window}
-        hasMore={!!notes.data?.next}
+        hasMore={!!next}
         pending={notes.isFetching}
-        more={() => window.more(notes.data?.next)}
+        more={() => window.more(next)}
       />
     </Settings.Section>
   );
 }
 
+function NoteInputRow({
+  note,
+  selected,
+  full,
+  disabled,
+  onSelectedChange
+}: {
+  note: { title: string; updatedAt: bigint };
+  selected: boolean;
+  /** Whether the selection already holds as many sources as one request accepts. */
+  full: boolean;
+  disabled: boolean;
+  onSelectedChange: (selected: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const age = useSourceAge(useNowMinute());
+
+  return (
+    <Settings.ToggleRow
+      icon={<NoteIcon />}
+      title={note.title || t('NoteUntitled')}
+      description={age(note.updatedAt, 'PracticeSourceEdited', 'PracticeSourceEditedNow')}
+      checked={selected}
+      disabled={disabled || (full && !selected)}
+      onCheckedChange={onSelectedChange}
+    />
+  );
+}
+
 function useNoteCapture(
   project: ProjectId,
+  inputs: readonly ContentInput[],
   onChange: Dispatch<SetStateAction<ContentInput[]>>,
   onCapturePending: (pending: boolean) => void
 ) {
   const [captures, setCaptures] = useState<ReadonlyMap<NoteId, NoteInput>>(() => new Map());
   const capture = useMutation({
-    mutationFn: async (noteId: NoteId) => {
-      const input = await orpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
+    mutationFn: async (noteIds: readonly NoteId[]) => {
+      const results = await Promise.allSettled(
+        noteIds.map(
+          async (noteId) =>
+            captures.get(noteId) ??
+            (await orpc.notes.captureStudyEvidence.call({ noteId, projectId: project }))
+        )
+      );
+      const captured = new Map<NoteId, NoteInput>();
 
-      setCaptures((previous) => new Map(previous).set(noteId, input));
-      onChange((previous) => [...previous, input]);
+      for (const [index, result] of results.entries()) {
+        const noteId = noteIds[index];
 
-      return input;
+        if (noteId !== undefined && result.status === 'fulfilled')
+          captured.set(noteId, result.value);
+      }
+
+      setCaptures((previous) => new Map([...previous, ...captured]));
+      onChange((previous) => withInputs(previous, [...captured.values()]));
+
+      const failure = results.find((result) => result.status === 'rejected');
+
+      if (failure) throw failure.reason;
     }
   });
 
-  function captureNote(noteId: NoteId) {
+  const selected = new Set(
+    inputs.flatMap((input) => (input.kind === 'note' ? input.contextId : []))
+  );
+
+  function isSelected(noteId: NoteId) {
+    const captured = captures.get(noteId);
+
+    return !!captured && selected.has(captured.contextId);
+  }
+
+  function select(noteIds: readonly NoteId[]) {
     onCapturePending(true);
     void capture
-      .mutateAsync(noteId)
+      .mutateAsync(noteIds)
       .catch(() => undefined)
       .finally(() => onCapturePending(false));
   }
 
-  function change(noteId: NoteId, checked: boolean, captured?: NoteInput) {
-    if (!checked && captured) {
-      onChange((previous) =>
-        previous.filter((input) => input.kind !== 'note' || input.contextId !== captured.contextId)
-      );
-    } else if (checked && captured) {
-      onChange((previous) => (previous.length < 20 ? [...previous, captured] : previous));
-    } else if (checked) captureNote(noteId);
+  function clear(noteIds: readonly NoteId[]) {
+    const contexts = new Set(noteIds.map((noteId) => captures.get(noteId)?.contextId));
+
+    onChange((previous) =>
+      previous.filter((input) => input.kind !== 'note' || !contexts.has(input.contextId))
+    );
   }
 
-  return { captures, capture, change };
+  return { capture, isSelected, select, clear };
 }

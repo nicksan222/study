@@ -10,7 +10,8 @@ const sectionRoutes = {
   notes: '/notes',
   assistant: '/assistant',
   uploads: '/uploads',
-  practice: '/practice'
+  practice: '/practice',
+  shorts: '/shorts'
 } as const satisfies Record<PageMetadata['section'], string>;
 
 /** Owned pages return to their section index when the user changes subjects. */

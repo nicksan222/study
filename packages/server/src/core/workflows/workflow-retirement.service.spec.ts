@@ -202,4 +202,24 @@ describe('WorkflowRetirementService', () => {
     expect(stored?.payload).toBe('{}');
     expect(run?.input).toBeNull();
   });
+
+  test('a copy forgets the events and runs of a type, even retired ones, and nothing else', async () => {
+    const event = deleted('forget', 'correlation-forget');
+    const { app, database, publication, emit } = await publishing(event);
+    const retirement = app.get(WorkflowRetirementService);
+
+    await emit({ ...event, eventId: 'kept', correlationId: 'kept', type: 'SourceProjectChanged' });
+    await database.transaction(['workflows'], (tx) =>
+      retirement.retire(tx, [event.correlationId], ['SourceDeleted'])
+    );
+    publication.released.resolve();
+    await database.transaction([], (tx) => retirement.forget(tx, ['SourceDeleted']));
+
+    const left = await database.transaction([], async (tx) => ({
+      events: await tx.select({ id: workflowEvents.eventId }).from(workflowEvents).all(),
+      runs: await tx.select().from(workflow_instances).all()
+    }));
+
+    expect(left).toEqual({ events: [{ id: 'kept' }], runs: [] });
+  });
 });

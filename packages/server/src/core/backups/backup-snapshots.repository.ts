@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import { DatabaseService, SnapshotService } from '#core/database';
 import type { RestoreFiles, Snapshot } from '#core/database';
-import { MAX_BACKUP_BYTES } from '#system/api';
 
 /** Snapshots of the live database, and the private files beside it. */
 @Injectable()
@@ -29,8 +28,11 @@ export class BackupSnapshotsRepository {
     return this.current((snapshot) => snapshot.contentIdentity());
   }
 
-  /** Copies the live database to `path`; fails past the size a backup can have. */
+  /**
+   * Copies the live database to `path`, whatever its size: a backup is measured when it is saved,
+   * after its participants removed what stays on this device.
+   */
   copy(path: string): Promise<void> {
-    return this.database.copy(path, MAX_BACKUP_BYTES);
+    return this.database.copy(path, Number.POSITIVE_INFINITY);
   }
 }

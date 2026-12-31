@@ -207,3 +207,13 @@ export { StudyBrand } from './components/study-brand.tsx';
 export { BrandMark } from './components/brand-mark.tsx';
 export type { BrandId } from './components/brand-mark.tsx';
 export { ModelPicker } from './components/model-picker.tsx';
+export { ShortsFeed } from './components/shorts-feed.tsx';
+export type { ShortsSlide } from './components/shorts-feed.tsx';
+export {
+  ShortAbout,
+  ShortAction,
+  ShortDetails,
+  ShortsNotice
+} from './components/short-details.tsx';
+export { ShortPlayer } from './components/short-player.tsx';
+export { ShortQuestionCard } from './components/short-question.tsx';

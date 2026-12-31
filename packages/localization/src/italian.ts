@@ -48,6 +48,9 @@ export const italian = Object.freeze({
   VoiceModelFailed: 'Impossibile aggiornare il modello vocale. Controlla la connessione e riprova.',
   VoiceModelReady: 'Modello installato. La dettatura è pronta.',
   VoiceModelDownloading: 'Download e verifica…',
+  NarratorTitle: 'Voce degli short',
+  NarratorReady: 'Installata. I nuovi short vengono letti ad alta voce in italiano e inglese.',
+  NarratorMissing: 'Senza, gli short hanno i sottotitoli ma non la voce.',
   VoiceModelMissing: 'Il modello vocale non è installato.',
   VoiceDownload: 'Scarica modello',
   VoiceDownloadSize: 'Dimensione del download: {size}',
@@ -136,7 +139,7 @@ export const italian = Object.freeze({
   SyncLastSynced: 'Ultima sincronizzazione: {time}',
   SyncPushed: 'Libreria caricata.',
   SyncPulled:
-    'È stata scaricata una libreria più recente. Riavvia Study per usarla, poi collega di nuovo account come ChatGPT.',
+    'È stata scaricata una libreria più recente. Riavvia Study per usarla, poi collega di nuovo account come ChatGPT. Gli short non vengono sincronizzati: quelli su questo dispositivo saranno rimossi al riavvio.',
   SyncNothing: 'Già aggiornata.',
   SyncConflict:
     'Questa libreria e la copia nel cloud sono cambiate entrambe dall’ultima corrispondenza. Non è stato trasferito nulla.',
@@ -158,7 +161,7 @@ export const italian = Object.freeze({
   SyncUseCloud: 'Usa la copia nel cloud',
   SyncUseCloudTitle: 'Sostituire questa libreria con la copia nel cloud?',
   SyncUseCloudWarning:
-    'Le modifiche fatte su questo dispositivo dall’ultima sincronizzazione vengono sostituite al riavvio di Study. La libreria sostituita resta come copia di recupero in Dati e backup finché non la elimini. Gli account collegati su questo dispositivo, come ChatGPT, vengono disconnessi e vanno collegati di nuovo.',
+    'Le modifiche fatte su questo dispositivo dall’ultima sincronizzazione vengono sostituite al riavvio di Study e tutti gli short su questo dispositivo vengono rimossi. La libreria sostituita resta come copia di recupero in Dati e backup finché non la elimini. Gli account collegati su questo dispositivo, come ChatGPT, vengono disconnessi e vanno collegati di nuovo.',
   SyncKeepLocal: 'Mantieni questa libreria',
   SyncKeepLocalTitle: 'Sostituire la copia nel cloud con questa libreria?',
   SyncKeepLocalWarning:
@@ -929,9 +932,9 @@ export const italian = Object.freeze({
     'Il risultato non è ancora confermato. Aggiorna per controllare i backup e lo stato del ripristino prima di continuare.',
   DataAcknowledge: 'Ho verificato il risultato',
   DataRestoreWarning:
-    'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Sono necessari riavvio e accesso. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Questa schermata non riavvia l’app.',
+    'Il ripristino sostituisce tutti i contenuti dell’app e rimuove tutti gli short su questo dispositivo, che i backup non contengono. Le credenziali sono escluse e il lavoro in background viene conservato. Sono necessari riavvio e accesso. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Questa schermata non riavvia l’app.',
   DataRestoreReloadWarning:
-    'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
+    'Il ripristino sostituisce tutti i contenuti dell’app e rimuove tutti gli short su questo dispositivo, che i backup non contengono. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
   DataBlocked:
     'Il ripristino è bloccato dalle attuali barriere di eliminazione o cronologia. Questa schermata non può aggirarle.',
   DataRecoveryBlocked: 'Elimina la copia di recupero prima di ripristinare un altro backup.',
@@ -1583,6 +1586,7 @@ export const italian = Object.freeze({
   Copy: 'Copia',
   Paste: 'Incolla',
   SelectAll: 'Seleziona tutto',
+  SelectNone: 'Deseleziona tutto',
   ZoomIn: 'Ingrandisci (Ctrl/Cmd +)',
   ZoomOut: 'Riduci (Ctrl/Cmd −)',
   Back: 'Indietro',
@@ -1759,7 +1763,10 @@ export const italian = Object.freeze({
   PracticeGenerateFromPages: 'Genera esercizi dalle fonti',
   PracticeGenerateAutomaticTitle:
     'Study creerà automaticamente il titolo. Le preferenze vengono da Impostazioni → Studio.',
-  PracticeClearSelection: 'Deseleziona tutto',
+  PracticeClear: 'Azzera',
+  PracticeClearSources: 'Deseleziona tutte le fonti',
+  PracticeSelectAllIn: 'Seleziona tutto: {group}',
+  PracticeSelectNoneIn: 'Deseleziona tutto: {group}',
   PracticeCustomize: 'Personalizza',
   PracticeKindSettings: 'Impostazioni: {kind}',
   PracticeChipMixedTypes: 'Tipi misti',
@@ -2065,7 +2072,7 @@ export const italian = Object.freeze({
   SeedResetting:
     'Sostituzione dei dati del database in {path} con materiale di esempio. Study deve essere arrestato.',
   SeedComplete:
-    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine e {materials} materiali di studio.',
+    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine, {materials} materiali di studio e {shorts} short.',
   // Context menus: shared
   CopyLink: 'Copia link',
   CopyTitle: 'Copia titolo',
@@ -2101,5 +2108,85 @@ export const italian = Object.freeze({
   AssistantToolsExpandAll: 'Espandi tutti i passaggi',
   AssistantToolsCollapseAll: 'Comprimi tutti i passaggi',
   PracticeOpenGeneration: 'Apri avanzamento',
-  PracticeRateCard: 'Valuta la flashcard'
+  PracticeRateCard: 'Valuta la flashcard',
+  // Shorts
+  ShortsChapter: 'Parte {part} di {parts}: {title}',
+  ShortsWrongEntry: 'Sbagliato: {entry}',
+  Shorts: 'Short',
+  ShortsCreate: 'Crea short',
+  ShortsCreateHelp: 'Scegli argomento, stile e fonti degli short.',
+  ShortsEndless:
+    'I nuovi short vengono creati da tutta la materia mentre scorri, usando il piano IA collegato.',
+  ShortsEmptyTitle: 'Studia mentre scorri',
+  ShortsEmptyBody:
+    "Dai un argomento a Study: scriverà e disegnerà brevi video, un'idea per ciascuno. Aggiungi fonti o appunti su cui basarli.",
+  ShortsUnavailableTitle: 'Questo browser non può creare video',
+  ShortsUnavailableBody:
+    "Per creare short usa una versione recente di Chrome o Edge, oppure l'app desktop.",
+  ShortsLoadError: 'Impossibile caricare i tuoi short',
+  ShortsTopic: 'Argomento',
+  ShortsTopicPlaceholder: 'Perché scoppiò la Rivoluzione francese, 50 verbi irregolari…',
+  ShortsStyle: 'Stile',
+  ShortsStyleStorybook: 'Libro illustrato',
+  ShortsStyleChalkboard: 'Lavagna',
+  ShortsStyleBold: 'Deciso',
+  ShortsStyleNotebook: 'Quaderno',
+  ShortsStyleBlueprint: 'Progetto tecnico',
+  ShortsSequence: 'Formato',
+  ShortsSequenceAny: "Il più adatto all'argomento",
+  ShortsSequenceExplainConcept: 'Spiega un concetto',
+  ShortsSequenceBustMyth: 'Smonta un falso mito',
+  ShortsSequenceCharacterStory: 'Racconta una storia',
+  ShortsSequenceCompareTwo: 'Confronta due cose',
+  ShortsSequenceStepByStep: 'Passo dopo passo',
+  ShortsSequenceExamDrill: "Allenamento per l'esame",
+  ShortsSequenceFullList: 'Copri un intero elenco',
+  ShortsSequencePictureTour: 'Percorso tra le mie immagini',
+  ShortsSilent:
+    "Questi short avranno i sottotitoli ma non la voce. La voce è disponibile nell'app desktop, in Impostazioni, Voce.",
+  ShortsStartError: 'Impossibile avviare la creazione degli short. Riprova.',
+  ShortsPrevious: 'Short precedente',
+  ShortsNext: 'Short successivo',
+  ShortsPlay: 'Riproduci',
+  ShortsPause: 'Pausa',
+  ShortsReplay: 'Riproduci di nuovo',
+  ShortsPosition: 'Posizione nel video',
+  ShortsSoundOn: "Attiva l'audio",
+  ShortsSoundOff: "Disattiva l'audio",
+  ShortsPart: 'Parte {part} di {parts}',
+  ShortsWriting: 'Scrittura degli short',
+  ShortsWritingFailed: 'Impossibile scrivere questi short',
+  ShortsDrawing: 'Disegno dello short',
+  ShortsDrawingBody: 'Potrai guardarlo qui appena sarà pronto. Intanto puoi continuare a scorrere.',
+  ShortsDrawingFailed: 'Impossibile disegnare questo short',
+  ShortsDrawingFailedBody:
+    'Qualcosa è andato storto durante la creazione del video. Il testo è salvato.',
+  ShortsDrawAgain: 'Ridisegna',
+  ShortsRedrawing: 'Nuovo disegno in corso. Intanto puoi guardare il video precedente.',
+  ShortsRedrawFailed: 'Il nuovo disegno non è riuscito: questo è ancora il video precedente.',
+  ShortsOlderError: 'Impossibile caricare gli short meno recenti',
+  ShortsNewerError: 'Impossibile caricare gli short successivi',
+  ShortsMoreTopic: 'Altro dalle tue fonti',
+  ShortsMoreError: 'Impossibile richiedere altri short',
+  ShortsNothingToReadTitle: 'Non c’è altro da cui creare short',
+  ShortsNothingToReadBody:
+    'Questa materia non ha fonti né pagine con testo. Aggiungi del materiale e i prossimi short partiranno da lì.',
+  ShortsVideoError: 'Impossibile caricare questo video',
+  ShortsQuestion: 'Domanda veloce',
+  ShortsQuestionRight: 'Esatto.',
+  ShortsQuestionWrong: 'Non è questa. La risposta è “{answer}”.',
+  ShortsAbout: 'Informazioni sullo short',
+  ShortsSpoken: 'Cosa dice',
+  ShortsSources: 'Creato da',
+  ShortsStyleHelp: 'Scegliendo un altro stile il video viene ridisegnato.',
+  ShortsLeftOut:
+    'Esclusi da questa richiesta: {shorts}. Una richiesta ne produce al massimo 30: chiedi ciò che manca con una nuova.',
+  ShortsFile: 'Durata {length}, {size}',
+  ShortsDelete: 'Elimina short',
+  ShortsDeleteTitle: 'Eliminare “{title}”?',
+  ShortsDeleteBody:
+    'Il video e le sue scene vengono rimossi definitivamente. Gli short non sono inclusi nei backup.',
+  ShortsDeleteError: 'Impossibile eliminare lo short',
+  ShortsDiscard: 'Scarta',
+  ShortsSpaceUsed: '{shorts}, {size}'
 } as const satisfies Record<keyof typeof english, string>);

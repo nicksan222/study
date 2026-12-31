@@ -32,6 +32,8 @@ test('code never reaches accounts, outside services, backups, files or worker co
     'study.materials.exportMaterialVersion',
     'study.notes.importNote',
     'study.settings.saveConcurrencySettings',
+    'study.shorts.more',
+    'study.shorts.watched',
     'study.sources.create',
     'study.sources.exportRevision',
     'study.sources.replaceSource',

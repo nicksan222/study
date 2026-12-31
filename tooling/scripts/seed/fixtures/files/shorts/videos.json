@@ -1,0 +1,47 @@
+{
+  "sodium-pump-1": {
+    "recipe": "8d52df840f5d07e33c09919bbe0f8ca8826135547b4140e799e51aacfd7b6a72",
+    "milliseconds": 29502,
+    "voiced": true
+  },
+  "metafase-anafase-1": {
+    "recipe": "a9f411a4a41b7634cb9e083b63bae990900f5e9b71ce671b61a291d550d5a06c",
+    "milliseconds": 25663,
+    "voiced": true
+  },
+  "p-value-myth-1": {
+    "recipe": "86f0dc76c02bf5ddf5dd774910158232e1d1afb6fb5d6819f7afdd287a56345d",
+    "milliseconds": 18331,
+    "voiced": true
+  },
+  "error-types-1": {
+    "recipe": "228af8bd46869112da9f4fcbf5b9508266ece7c6383840cae3c32e83b9b35b86",
+    "milliseconds": 23456,
+    "voiced": true
+  },
+  "ottocento-1": {
+    "recipe": "8e93c76ba993ad7f6b21b79dcf180c75a9646dd666104ef8b348398cc1bfc7e7",
+    "milliseconds": 37402,
+    "voiced": true
+  },
+  "ottocento-2": {
+    "recipe": "fc93150f471a5d83098eef9881b08eb27ca05f9b247e92e1d1236005894df3ab",
+    "milliseconds": 29868,
+    "voiced": true
+  },
+  "transactions-1": {
+    "recipe": "4b22171deacec0b69045ddb0eb905334e9bd5dc02c6facebb349a46d1eee215d",
+    "milliseconds": 14821,
+    "voiced": false
+  },
+  "carbon-journey-1": {
+    "recipe": "8e8e85cae92b5c2aab8c8b408bcb9d06cc30b57d1ae6be561c1708b8d5c249ab",
+    "milliseconds": 25767,
+    "voiced": true
+  },
+  "spaced-practice-1": {
+    "recipe": "0fe769e5da4a3ab7a75cc2208dc0c95d8ac43eb10f92d2c0dc8d905f7e0df1ba",
+    "milliseconds": 30496,
+    "voiced": true
+  }
+}

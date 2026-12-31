@@ -7,6 +7,14 @@ Bundled with the app
   (packages/ui/assets/fonts/Inter-LICENSE.txt).
 - packages/ui/assets/fonts/Excalifont-Regular.ttf: Excalifont, SIL Open Font License 1.1
   (packages/ui/assets/fonts/Excalifont-OFL.txt).
+- packages/server/src/shorts/fonts/: Anton, Bricolage Grotesque, Caveat Brush, Chakra
+  Petch, Excalifont, Inter, JetBrains Mono, Patrick Hand and Young Serif, used in study
+  shorts, SIL Open Font License 1.1 (each font's license is beside it).
+
+- packages/server/src/shorts/drawing/support/symbols.json: symbols from Phosphor Icons, MIT license
+  (packages/server/src/shorts/drawing/support/symbols-LICENSE).
+
+- Rough.js: MIT license (https://github.com/rough-stuff/rough).
 
 - packages/ui/assets/icons/: Lucide icons, ISC license
   (packages/ui/assets/icons/LICENSE).
@@ -31,6 +39,19 @@ Bundled with the app
   BSD 3-Clause (https://github.com/echogarden-project/rnnoise-wasm). The bundled
   package retains the upstream copyright and license in its COPYING file.
 
+- Mediabunny and @mediabunny/aac-encoder 1.66.8: Mozilla Public License 2.0
+  (https://github.com/Vanilagy/mediabunny). The AAC encoder contains FFmpeg code under the
+  GNU Lesser General Public License 2.1 or later (https://ffmpeg.org).
+
+- h264-mp4-encoder 2.0.0: MIT license (https://github.com/TrevorSundberg/h264-mp4-encoder),
+  containing minih264 and minimp4, CC0 1.0 (https://github.com/lieff/minih264).
+
+- @napi-rs/canvas 1.2.1: MIT license (https://github.com/Brooooooklyn/canvas), containing
+  Skia, BSD 3-Clause (https://skia.org).
+
+- sherpa-onnx-node 2.0.4: Apache License 2.0 (https://github.com/k2-fsa/sherpa-onnx),
+  containing ONNX Runtime, MIT license (https://github.com/microsoft/onnxruntime).
+
 Downloaded only when speech recognition is installed
 - Parakeet TDT 0.6B v3: NVIDIA, Creative Commons Attribution 4.0
   (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
@@ -40,6 +61,13 @@ Downloaded only when speech recognition is installed
   (https://github.com/snakers4/silero-vad).
   GGUF conversion by Handy Computer
   (https://huggingface.co/handy-computer/silero-vad-v6.2-gguf).
+
+Downloaded only when the narrator is installed
+- Supertonic 3: Supertone Inc., code MIT license, model weights OpenRAIL-M, whose use
+  restrictions pass on to everyone who uses the model
+  (https://huggingface.co/Supertone/supertonic-3).
+  Quantized ONNX conversion by the sherpa-onnx project
+  (https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11).
 
 Speech acquisition and native API use adapt T3 Code's MIT-licensed implementation
 (https://github.com/pingdotgg/t3code, Copyright (c) 2026 T3 Tools Inc.), pinned at

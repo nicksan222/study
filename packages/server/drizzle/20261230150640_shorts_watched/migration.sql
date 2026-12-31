@@ -1,0 +1,1 @@
+ALTER TABLE `shorts` ADD `watched_at` integer;

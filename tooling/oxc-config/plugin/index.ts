@@ -22,6 +22,7 @@ import iconAliases from './rules/icon-aliases.ts';
 import injectedValueImports from './rules/injected-value-imports.ts';
 import inputPipes from './rules/input-pipes.ts';
 import integrationTestEnvironment from './rules/integration-test-environment.ts';
+import namedOutlines from './rules/named-outlines.ts';
 import noDeepRelativeImports from './rules/no-deep-relative-imports.ts';
 import noDoubleAssertion from './rules/no-double-assertion.ts';
 import noErrorMessageMatching from './rules/no-error-message-matching.ts';
@@ -43,6 +44,7 @@ import sharedLoading from './rules/shared-loading.ts';
 import sharedUiPatterns from './rules/shared-ui-patterns.ts';
 import sharedUiVariants from './rules/shared-ui-variants.ts';
 import sqlNullComparison from './rules/sql-null-comparison.ts';
+import strategyDispatch from './rules/strategy-dispatch.ts';
 import synchronousTransactions from './rules/synchronous-transactions.ts';
 import tableDefinition from './rules/table-definition.ts';
 import testGuardAssertions from './rules/test-guard-assertions.ts';
@@ -81,6 +83,7 @@ export default definePlugin({
     'input-pipes': inputPipes,
     'integration-test-environment': integrationTestEnvironment,
     'no-deep-relative-imports': noDeepRelativeImports,
+    'named-outlines': namedOutlines,
     'no-double-assertion': noDoubleAssertion,
     'no-error-message-matching': noErrorMessageMatching,
     'no-lossy-ids': noLossyIds,
@@ -102,6 +105,7 @@ export default definePlugin({
     'shared-ui-patterns': sharedUiPatterns,
     'shared-ui-variants': sharedUiVariants,
     'sql-null-comparison': sqlNullComparison,
+    'strategy-dispatch': strategyDispatch,
     'synchronous-transactions': synchronousTransactions,
     'table-definition': tableDefinition,
     'test-guard-assertions': testGuardAssertions,

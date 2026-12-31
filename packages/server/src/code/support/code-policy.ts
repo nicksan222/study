@@ -22,6 +22,8 @@ const closedFunctions: ClosedFunctions = {
   voice: 'all',
   // These steer the workers that the assistant itself runs on.
   settings: ['saveConcurrencySettings'],
+  // The feed calls these as the student watches; `create` is how code asks for shorts.
+  shorts: ['more', 'watched'],
   workflows: ['cancelExecution']
 };
 

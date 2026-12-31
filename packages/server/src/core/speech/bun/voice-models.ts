@@ -64,6 +64,17 @@ export class FileVoiceModels implements VoiceModels {
     };
   }
 
+  async foundDamaged(): Promise<boolean> {
+    await this.initialize();
+
+    if (!this.ready) return false;
+
+    // A file that cannot even be read is damaged too.
+    this.ready = await this.verify().catch(() => false);
+
+    return !this.ready;
+  }
+
   async install(signal: AbortSignal): Promise<void> {
     await this.initialize();
 

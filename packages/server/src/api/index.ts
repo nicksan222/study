@@ -13,6 +13,7 @@ export type {
   ProjectId,
   QuizAttemptId,
   QuizQuestionId,
+  ShortId,
   SourceId,
   VersionId
 } from './ids.ts';
@@ -276,6 +277,7 @@ export {
 export {
   type CancelInstallInput,
   MAX_DICTATION_SAMPLES,
+  type ModelInstallationStatus,
   type VoiceStatus,
   voiceInstallationIdSchema
 } from '#voice/api';
@@ -344,6 +346,15 @@ export {
   themeColorKeys,
   themeFailureSchema
 } from '#settings/api';
+export {
+  type SequenceName,
+  type Short,
+  type ShortQuestion,
+  type ShortRequest,
+  type ShortStyle,
+  sequenceNames,
+  shortStyles
+} from '#shorts/api';
 export type { StudyClient } from './client.ts';
 export { createStudyClient, createStudyLink, createStudyPortLink } from './client.ts';
 export { promptInputSchema } from './ai/shared.ts';

@@ -10,7 +10,8 @@ import {
   SettingsIcon,
   SourcesIcon,
   CreateNoteIcon,
-  ImportNoteIcon
+  ImportNoteIcon,
+  VideoSourceIcon
 } from '@study/icons';
 import type { Project, ProjectId } from '@study/server/api';
 import {
@@ -45,6 +46,7 @@ const destinations = [
   ['/notes', 'Notes', NoteIcon],
   ['/uploads', 'UploadedMaterials', SourcesIcon],
   ['/practice', 'Practice', QuizIcon],
+  ['/shorts', 'Shorts', VideoSourceIcon],
   ['/assistant', 'Assistant', AssistantIcon],
   ['/flashcards', 'Flashcards', FlashcardsIcon],
   ['/practice/written-exam', 'WrittenExam', EditIcon]

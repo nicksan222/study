@@ -29,6 +29,7 @@ const domains: readonly [RegExp, string][] = [
   [/^projects$/, 'projects'],
   [/^integration_/, 'integrations'],
   [/^(?:recordings|recording_.+)$/, 'recordings'],
+  [/^shorts?(?:_.+)?$/, 'shorts'],
   [/^themes$/, 'settings'],
   [/^(?:reactive_|codes_|ai_usage$|document_assets$)/, 'core']
 ];

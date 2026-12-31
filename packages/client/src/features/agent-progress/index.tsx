@@ -54,6 +54,7 @@ export function AgentProgress({
   );
 }
 
+export { generationFailures } from './generation-failures';
 export { useAgentProgress } from './use-agent-progress';
 export { settledAgentTool } from './tool-state';
 export { AgentActivity } from './activity';

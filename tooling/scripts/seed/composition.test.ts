@@ -1,15 +1,19 @@
+import type { SourceId } from '@study/server/api';
 import { sql } from '@study/server/testing/seed';
 import { test } from '@study/tooling/testing/unit';
 
 import { code, paragraph, textSource } from './builders/content.ts';
+import { sodiumPump } from './fixtures/shorts/biology.ts';
 import {
   createProject,
   createSource,
   createPage,
   createFlashcards,
-  createNote
+  createNote,
+  createShorts
 } from './harnesses/index.ts';
 import type { SeedHarness } from './harnesses/index.ts';
+import type { Created, ProjectHarness } from './harnesses/scope.ts';
 import { seedDatabase } from './seed.ts';
 import { testDatabase } from './test-database.ts';
 
@@ -53,7 +57,7 @@ test('creator sequences reuse library fixtures across any number of notes', asyn
 
   const summary = await seedDatabase(location.path, [createSmallCourse]);
 
-  expect(summary).toEqual({ projects: 1, notes: 2, sources: 1, pages: 1, materials: 1 });
+  expect(summary).toEqual({ projects: 1, notes: 2, sources: 1, pages: 1, materials: 1, shorts: 0 });
 
   const db = await location.open();
 
@@ -75,46 +79,56 @@ test('creator sequences reuse library fixtures across any number of notes', asyn
   }
 });
 
-test('cross-project fixture references abort the candidate and preserve the existing database', async ({
-  expect,
-  temporaryDirectory,
-  onTestFinished
-}) => {
-  const location = await testDatabase({ temporaryDirectory, onTestFinished });
-  const db = await location.open();
-  const before = db.contentIdentity();
-
-  db.close();
-
-  await expect(
-    seedDatabase(location.path, [
-      (seed) => {
-        const first = createProject(seed, { name: 'First', color: 'blue', examInDays: 21 });
-        const second = createProject(seed, {
-          name: 'Second',
-          color: 'green',
-          examInDays: 28
-        });
-        const source = createSource(first, textSource('private.txt', 'A project-owned source.'));
-
-        createNote(second, {
-          title: 'Wrong project',
-          body: 'Uses a source from another project.',
-          daysAgo: 1,
-          sources: [source]
-        });
-      }
-    ])
-  ).rejects.toThrow(RangeError);
-
-  const retained = await location.open();
-
-  try {
-    expect(retained.contentIdentity()).toBe(before);
-  } finally {
-    retained.close();
+test.for([
+  {
+    fixture: 'note',
+    create: (project: ProjectHarness, source: Created<SourceId>) =>
+      createNote(project, {
+        title: 'Wrong project',
+        body: 'Uses a source from another project.',
+        daysAgo: 1,
+        sources: [source]
+      })
+  },
+  {
+    fixture: 'short',
+    create: (project: ProjectHarness, source: Created<SourceId>) =>
+      createShorts(project, sodiumPump, { sources: [source] })
   }
-});
+])(
+  'a $fixture using another project aborts and preserves the existing database',
+  async ({ create }, { expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
+    const db = await location.open();
+    const before = db.contentIdentity();
+
+    db.close();
+
+    await expect(
+      seedDatabase(location.path, [
+        (seed) => {
+          const first = createProject(seed, { name: 'First', color: 'blue', examInDays: 21 });
+          const second = createProject(seed, {
+            name: 'Second',
+            color: 'green',
+            examInDays: 28
+          });
+          const source = createSource(first, textSource('private.txt', 'A project-owned source.'));
+
+          create(second, source);
+        }
+      ])
+    ).rejects.toThrow(RangeError);
+
+    const retained = await location.open();
+
+    try {
+      expect(retained.contentIdentity()).toBe(before);
+    } finally {
+      retained.close();
+    }
+  }
+);
 
 test('notes can mix multiple turns and omit unrelated fixture kinds', async ({
   expect,

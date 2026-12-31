@@ -358,6 +358,8 @@ test('moves the practice kind with arrow keys across one radio group', async ({ 
   const flashcards = within(kinds).getByRole('radio', { name: en.Flashcards });
   const exam = within(kinds).getByRole('radio', { name: en.WrittenExam });
 
+  expect(within(kinds).queryByRole('radio', { name: en.Shorts })).toBeNull();
+
   // Only the checked tile is a tab stop, so Tab enters and leaves the group once.
   expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([quiz]);
   quiz.focus();
@@ -727,4 +729,100 @@ test('keeps page deselections when changing another page on the next window', as
   await user.click(await dialog.findByRole('switch', { name: other.title }));
   await user.click(dialog.getByRole('button', { name: en.LibraryPrevious }));
   expect(await dialog.findByRole('switch', { name: 'Prime numbers notes' })).not.toBeChecked();
+});
+
+test('selects and clears one group of sources without touching the others', async ({ expect }) => {
+  const notebooks = [1n, 2n].map((id) =>
+    noteSchema.parse({
+      id,
+      title: `Notebook ${id}`,
+      titleSource: 'user',
+      archivedAt: null,
+      createdAt: 1n,
+      updatedAt: 1n,
+      projectIds: []
+    })
+  );
+  const contexts = ['be1f8dca-8824-4f7a-81ee-14bac106e224', 'be1f8dca-8824-4f7a-81ee-14bac106e225'];
+  const rpc = {
+    ...rpcFixture({ vi }),
+    'notes.list': () => Promise.resolve({ items: notebooks, next: null }),
+    'notes.captureStudyEvidence': ({ noteId }: { noteId: bigint }) =>
+      Promise.resolve({ kind: 'note' as const, contextId: contexts[Number(noteId) - 1]! })
+  };
+  const user = userEvent.setup();
+
+  materialFixtures.mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/practice/41?project=1',
+    rpc
+  );
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+  const page = await dialog.findByRole('switch', { name: 'Prime numbers notes' });
+  const allNotes = await dialog.findByRole('button', { name: `Select all: ${en.Notes}` });
+
+  await user.click(allNotes);
+  await waitFor(() => expect(dialog.getByRole('switch', { name: 'Notebook 2' })).toBeChecked());
+  expect(dialog.getByRole('switch', { name: 'Notebook 1' })).toBeChecked();
+  expect(page).toBeChecked();
+  expect(dialog.getByText('3 of 20 selected')).toBeVisible();
+
+  await user.click(dialog.getByRole('button', { name: `Select none: ${en.SourcePage}` }));
+  expect(page).not.toBeChecked();
+  expect(dialog.getByText('2 of 20 selected')).toBeVisible();
+
+  await user.click(dialog.getByRole('button', { name: `Select none: ${en.Notes}` }));
+  expect(dialog.getByRole('switch', { name: 'Notebook 1' })).not.toBeChecked();
+
+  await user.click(dialog.getByRole('button', { name: `Select all: ${en.SourcePage}` }));
+  expect(page).toBeChecked();
+
+  const clear = dialog.getByRole('button', { name: en.PracticeClearSources });
+
+  await user.click(clear);
+  expect(page).not.toBeChecked();
+  expect(dialog.getByText('0 of 20 selected')).toBeVisible();
+  expect(clear).toBeDisabled();
+});
+
+test('stops selecting a group at the source limit', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
+  const original = rpc['pages.list'].getMockImplementation()!;
+
+  rpc['pages.list'].mockImplementation(async (input) => {
+    const page = await original(input);
+
+    return {
+      ...page,
+      items: Array.from({ length: 22 }, (_, index) =>
+        summarySchema.parse({
+          ...page.items[0],
+          id: BigInt(index + 8),
+          headVersionId: BigInt(index + 8),
+          title: `Chapter ${index + 1}`
+        })
+      )
+    };
+  });
+  const user = userEvent.setup();
+
+  materialFixtures.mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/practice/41?project=1',
+    rpc
+  );
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+
+  await dialog.findByRole('switch', { name: 'Chapter 1' });
+  await user.click(dialog.getByRole('button', { name: en.PracticeClearSources }));
+  await user.click(dialog.getByRole('button', { name: `Select all: ${en.SourcePage}` }));
+
+  expect(dialog.getByText('20 of 20 selected')).toBeVisible();
+  expect(dialog.getByRole('switch', { name: 'Chapter 20' })).toBeChecked();
+  expect(dialog.getByRole('switch', { name: 'Chapter 21' })).not.toBeChecked();
+
+  await user.click(dialog.getByRole('button', { name: `Select none: ${en.SourcePage}` }));
+  expect(dialog.getByText('0 of 20 selected')).toBeVisible();
 });

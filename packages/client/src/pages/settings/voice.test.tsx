@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi, test } from 'vite-plus/test';
 
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
-import { readyVoiceStatus } from '#client/test/page-values.ts';
+import { missingNarratorStatus, readyVoiceStatus } from '#client/test/page-values.ts';
 
 import { VoiceSettings } from './voice';
 
@@ -18,6 +18,8 @@ test('recovers from a failed preferences read and retries only the failed edit',
   const save = vi.fn().mockRejectedValueOnce(new Error('Save unavailable'));
   const fixture = rpcTestTransport(async (tag, input) => {
     if (tag === 'voice.status') return readyVoiceStatus;
+
+    if (tag === 'voice.narratorStatus') return missingNarratorStatus;
 
     if (tag === 'settings.voiceSettings') return read();
 
@@ -62,6 +64,8 @@ test('waits for the voice preferences snapshot before enabling a saved switch', 
   const fixture = rpcTestTransport(async (tag) => {
     if (tag === 'voice.status') return readyVoiceStatus;
 
+    if (tag === 'voice.narratorStatus') return missingNarratorStatus;
+
     if (tag === 'settings.voiceSettings') return savedEdit ? liveSnapshot : initial;
 
     if (tag === 'settings.saveVoiceSettings') {
@@ -92,4 +96,37 @@ test('waits for the voice preferences snapshot before enabling a saved switch', 
   liveSnapshot = Promise.resolve({ ...acknowledged, filterSilence: true });
   await act(async () => fixture.notify());
   expect(filter).toBeChecked();
+});
+
+test('downloads and removes the narrator apart from the dictation model', async ({ expect }) => {
+  let installed = false;
+  const calls: string[] = [];
+  const fixture = rpcTestTransport(async (tag) => {
+    if (tag === 'voice.status') return readyVoiceStatus;
+
+    if (tag === 'voice.narratorStatus') {
+      return { ...missingNarratorStatus, state: installed ? 'ready' : 'missing' };
+    }
+
+    if (tag === 'settings.voiceSettings') return { filterSilence: true };
+
+    calls.push(tag);
+    installed = tag === 'voice.installNarrator';
+    await fixture.notify();
+
+    return {};
+  });
+
+  render(<VoiceSettings />, { wrapper: fixture.wrapper });
+  expect(await screen.findByText('Narrator for shorts')).toBeVisible();
+  expect(await screen.findByText(/captions and no voice.*139/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Download model' }));
+  expect(await screen.findByText(/read aloud in English and Italian/)).toBeVisible();
+
+  const removals = screen.getAllByRole('button', { name: 'Remove download' });
+
+  expect(removals).toHaveLength(2);
+  fireEvent.click(removals[1]!);
+  expect(await screen.findByRole('button', { name: 'Download model' })).toBeVisible();
+  expect(calls).toEqual(['voice.installNarrator', 'voice.removeNarrator']);
 });

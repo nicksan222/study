@@ -34,6 +34,10 @@ export const recordingIdSchema = positiveId().brand<'RecordingId'>();
 
 export type RecordingId = z.infer<typeof recordingIdSchema>;
 
+export const shortIdSchema = positiveId().brand<'ShortId'>();
+
+export type ShortId = z.infer<typeof shortIdSchema>;
+
 export type ChunkId = bigint & z.$brand<'ChunkId'>;
 
 export const materialIdSchema = positiveId().brand<'MaterialId'>();

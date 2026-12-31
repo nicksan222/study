@@ -23,6 +23,7 @@ import type { AgentEnvironment } from './agent-environment.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
 import type { AgentInvocations } from './agent-invocations.tokens.ts';
 import type { AgentRunOptions, ObservedEvent, ToolProgress } from './agent-runner.service.types.ts';
+import { withSkills } from './agent-skill.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentInput, AgentOutput, AgentPrompt } from './agent.base.ts';
 import { AI_PREFERENCES } from './ai.tokens.ts';
@@ -207,7 +208,7 @@ export class AgentRunner {
       model: override ?? agent.tier,
       label: agent.name,
       instructions: withCapabilities(
-        withRules(agent.instructions(language), rules),
+        withRules(withSkills(agent.instructions(language), agent.skills), rules),
         tools.capabilities
       ),
       ...(typeof prompt === 'string'

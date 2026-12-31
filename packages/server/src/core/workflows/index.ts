@@ -1,5 +1,5 @@
 export { AgentProgressService } from './agent-progress.service.ts';
-export type { AgentRunOwner } from './agent-progress.service.ts';
+export type { AgentRunOwner, StepRun } from './agent-progress.service.ts';
 export { jsonDigest, jsonSafe, parseStored, revive, stringify } from './schema-json.service.ts';
 
 export { WorkflowConfigurationService } from './workflow-configuration.service.ts';
