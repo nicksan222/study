@@ -6,10 +6,13 @@ import type { WorkflowContext } from '@nestjs/workflows';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { StudyError } from '#api/errors';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 import { agentRunIdSchema, executionIdSchema } from '#workflows/api';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { TestClock } from '../../../test/testing/test-clock.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
@@ -143,10 +146,13 @@ const paths: string[] = [];
 
 const apps: TestingModule[] = [];
 
-async function open(world: World, path = temporaryDatabase()) {
+async function open(world: World, path = temporaryDatabase(), clock = new Clock()) {
   const app = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot(path), WorkflowTestingModule.forRoot(), fixture(world)]
-  }).compile();
+  })
+    .overrideProvider(Clock)
+    .useValue(clock)
+    .compile();
 
   await app.init();
 
@@ -155,6 +161,19 @@ async function open(world: World, path = temporaryDatabase()) {
   apps.push(app);
 
   return app;
+}
+
+/**
+ * Opens what a killed process leaves on disk: a copy taken mid-step, with the run still leased.
+ * The clock stands still, so the run can only continue if its lease does not have to expire.
+ */
+async function reopenAbandoned(app: TestingModule, world: World) {
+  const path = temporaryDatabase();
+
+  paths.push(path);
+  await app.get(DatabaseService).copy(path, Number.MAX_SAFE_INTEGER);
+
+  return open(world, path, new TestClock(Date.now()));
 }
 
 afterEach(async () => {
@@ -186,6 +205,57 @@ describe('WorkflowControlService', () => {
       ['prepare', 'completed'],
       ['finish', 'completed']
     ]);
+  });
+
+  test('a run abandoned by a killed process resumes without waiting for its lease', async () => {
+    const world = new World();
+    const first = await open(world);
+    const { id } = await first.get(WorkflowControlService).start(GatedWorkflow, undefined);
+
+    await world.entered.promise;
+
+    const next = new World();
+
+    next.gate.resolve();
+
+    const control = (await reopenAbandoned(first, next)).get(WorkflowControlService);
+
+    world.gate.resolve();
+
+    await control.result(id);
+    expect(next.followed).toBe(1);
+    expect(await control.status(id)).toMatchObject({
+      status: 'completed',
+      runs: 2,
+      journal: [
+        { name: 'wait', status: 'completed', attempts: 2 },
+        { name: 'follow', status: 'completed', attempts: 1 }
+      ]
+    });
+  });
+
+  test('a cancelled run abandoned by a killed process still ends as cancelled', async () => {
+    const world = new World();
+    const first = await open(world);
+    const { id } = await first.get(WorkflowControlService).start(GatedWorkflow, undefined);
+
+    await world.entered.promise;
+    await first.get(WorkflowControlService).cancel(id, 'Stopped by the learner');
+
+    const next = new World();
+
+    next.gate.resolve();
+
+    const control = (await reopenAbandoned(first, next)).get(WorkflowControlService);
+
+    world.gate.resolve();
+
+    await expect(control.result(id)).rejects.toThrow();
+    expect(await control.status(id)).toMatchObject({
+      status: 'cancelled',
+      cancelReason: 'Stopped by the learner'
+    });
+    expect(next.followed).toBe(0);
   });
 
   test('cancel ends a run before its next step and cannot be retried', async () => {

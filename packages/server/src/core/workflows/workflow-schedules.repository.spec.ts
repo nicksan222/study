@@ -156,3 +156,58 @@ test('persists schedule revisions and fences writes from an expired claim', asyn
     await removeDatabase(path);
   }
 });
+
+test('a schedule abandoned by a killed process is due again on reopening', async () => {
+  const path = temporaryDatabase();
+  let app = await open(path);
+
+  try {
+    let store = app.get(WorkflowStorage).source;
+
+    await store.saveSchedule({
+      id: 'daily',
+      workflow: 'review',
+      declared: true,
+      spec: { every: 10 },
+      input: { deck: 'cells' },
+      paused: false,
+      wakeAt: 10,
+      state: { count: 0 },
+      expectRevision: null,
+      releaseLease: false,
+      now: 1
+    });
+
+    const abandoned = {
+      owner: 'killed',
+      token: 'killed-lease',
+      now: 10,
+      leaseUntil: 30,
+      limit: 1,
+      workflows: ['review']
+    };
+    const next = { ...abandoned, owner: 'next', token: 'next-lease', now: 11, leaseUntil: 31 };
+
+    expect(await store.claimSchedules(abandoned)).toHaveLength(1);
+    // Closing releases only what the worker claimed, so this lease stays as a kill leaves it.
+    await app.close();
+    app = await open(path);
+    store = app.get(WorkflowStorage).source;
+
+    expect(await store.claimSchedules(next)).toMatchObject([
+      { id: 'daily', leaseOwner: 'next', revision: 1, wakeAt: 10, state: { count: 0 } }
+    ]);
+    expect(await store.claimSchedules({ ...next, token: 'late-lease' })).toEqual([]);
+    expect(
+      await store.writeSchedule('daily', abandoned.token, {
+        now: 12,
+        state: { count: 1 },
+        wakeAt: null,
+        release: true
+      })
+    ).toBe(false);
+  } finally {
+    await app.close();
+    await removeDatabase(path);
+  }
+});
