@@ -14,6 +14,8 @@ import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
+type Copy = (typeof catalogs)['english' | 'italian'];
+
 test.use({ aiEnabled: true });
 
 type Context = Pick<BrowserFixtures, 'page' | 'rpc' | 'app' | 'study' | 'ai' | 'expect'>;
@@ -465,7 +467,7 @@ test('Practice AI generation not enough', async ({
   );
   const row = failedRow({ page, expect }, copy.PracticeGenerationFailedStatus);
   const again = failed.main.getByRole('button', { name: copy.PracticeGenerate, exact: true });
-  const capture = async (words = copy) => {
+  const capture = async (words: Copy = copy) => {
     await expectScreenshot('not-enough', {
       ready: async () => {
         await expect(
