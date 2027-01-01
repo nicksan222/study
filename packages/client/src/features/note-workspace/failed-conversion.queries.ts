@@ -13,6 +13,13 @@ export function useFailedConversion(message: ChatMessage, version: MessageVersio
       input: version.generationRequestId ? { requestId: version.generationRequestId } : skipToken
     })
   );
+  const execution = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input: version.generationRequestId
+        ? { correlationId: version.generationRequestId, limit: 30 }
+        : skipToken
+    })
+  );
   const conversion = snapshot.data?.generation?.conversion;
   const mutation = useMutation({
     mutationFn: async (action: 'retry' | 'discard') => {
@@ -41,6 +48,7 @@ export function useFailedConversion(message: ChatMessage, version: MessageVersio
     snapshot,
     mutation,
     readiness,
+    failureKind: execution.data?.items.find((item) => item.outcome === 'failure')?.failureKind,
     canRetry:
       readiness === 'ready' &&
       !!conversion &&

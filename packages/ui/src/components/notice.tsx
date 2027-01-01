@@ -1,7 +1,7 @@
 import { mergeProps } from '@base-ui/react/merge-props';
 import { useRender } from '@base-ui/react/use-render';
-import { NextIcon } from '@study/icons';
-import type { ReactNode } from 'react';
+import { NextIcon, RetryIcon } from '@study/icons';
+import type { ComponentProps, ReactNode } from 'react';
 
 type NoticeTone = 'neutral' | 'warning';
 
@@ -42,38 +42,58 @@ export function Notice({
   );
 }
 
+function useNoticeLink({ render, ...props }: useRender.ComponentProps<'button'>) {
+  return useRender({
+    defaultTagName: 'button',
+    props: mergeProps<'button'>(
+      { className: 'ui-notice-link', type: render ? undefined : 'button' },
+      props
+    ),
+    render
+  });
+}
+
 /**
  * The trailing action of a notice: a quiet pill with a forward arrow, as a button or `render` link.
  * `shortLabel` names the whole notice in a word or two; a narrow host can show it alone in
  * place of the sentence and the full label.
  */
 export function NoticeAction({
-  render,
   children,
   shortLabel,
   ...props
 }: useRender.ComponentProps<'button'> & { shortLabel?: ReactNode }) {
-  return useRender({
-    defaultTagName: 'button',
-    props: mergeProps<'button'>(
-      { className: 'ui-notice-link', type: render ? undefined : 'button' },
-      {
-        ...props,
-        children: (
+  return useNoticeLink({
+    ...props,
+    children: (
+      <>
+        {shortLabel ? (
           <>
-            {shortLabel ? (
-              <>
-                <span className="ui-notice-link-label">{children}</span>
-                <span className="ui-notice-link-short">{shortLabel}</span>
-              </>
-            ) : (
-              children
-            )}
-            <NextIcon aria-hidden="true" />
+            <span className="ui-notice-link-label">{children}</span>
+            <span className="ui-notice-link-short">{shortLabel}</span>
           </>
-        )
-      }
-    ),
-    render
+        ) : (
+          children
+        )}
+        <NextIcon aria-hidden="true" />
+      </>
+    )
+  });
+}
+
+/** The same pill for trying again in place, recognizable as the app's other retries. */
+export function NoticeRetry({
+  label,
+  ...props
+}: Omit<ComponentProps<'button'>, 'children' | 'className'> & { label: string }) {
+  return useNoticeLink({
+    ...props,
+    className: 'ui-notice-retry',
+    children: (
+      <>
+        <RetryIcon aria-hidden="true" />
+        {label}
+      </>
+    )
   });
 }

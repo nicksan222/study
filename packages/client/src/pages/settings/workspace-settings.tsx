@@ -1,10 +1,12 @@
+import { InfoIcon } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
 import type { WorkspacePreferences } from '@study/server/api';
-import { RetryButton, Loading, Settings } from '@study/ui';
+import { Loading, Notice, NoticeAction, RetryButton, Settings } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { validSettingsNumber, isPersistedNumberDraft } from '#client/lib/settings-autosave.ts';
@@ -119,10 +121,12 @@ function useControls() {
 function PreferenceSection({
   title,
   description,
+  notice,
   children
 }: {
   title: StaticMessageKey;
   description: StaticMessageKey;
+  notice?: ReactNode;
   children: ReactNode;
 }) {
   const localization = useI18n();
@@ -133,6 +137,7 @@ function PreferenceSection({
   return (
     <Settings.Section title={t(title)} busy={mutation.isPending}>
       <Settings.Intro>{t(description)}</Settings.Intro>
+      {notice}
       {unsaved && query.data ? (
         <Settings.Status
           title={t('SettingUnsavedTitle')}
@@ -315,9 +320,13 @@ export function ReadingSettings() {
 }
 
 /** Groups writing behavior with automatic conversion and provider preferences. */
-export function AiWritingSettings() {
+export function AiWritingSettings({ onOpenModels }: { onOpenModels?: () => void }) {
   return (
-    <PreferenceSection title="WorkspaceAiTitle" description="WorkspaceAiDescription">
+    <PreferenceSection
+      title="WorkspaceAiTitle"
+      description="WorkspaceAiDescription"
+      notice={<ProviderNeeded onOpenModels={onOpenModels} />}
+    >
       <PreferenceSelect field="defaultAiDetail" description="WorkspaceAiDetailHelp" />
       <PreferenceSelect field="textConversionMode" description="WorkspaceConversionModeHelp" />
       <ConversionStrategySetting />
@@ -327,6 +336,26 @@ export function AiWritingSettings() {
       />
       <PreferenceToggle field="autoTitleNotes" description="WorkspaceAutoTitlesHelp" />
     </PreferenceSection>
+  );
+}
+
+/** The switches stay on without a provider, so this says why nothing happens yet. */
+function ProviderNeeded({ onOpenModels }: { onOpenModels?: () => void }) {
+  const { t } = useI18n();
+  const titles = useAiReadiness('tiny');
+  const replies = useAiReadiness('medium');
+
+  if (titles !== 'setup' && replies !== 'setup') return null;
+
+  return (
+    <Notice
+      icon={<InfoIcon />}
+      action={
+        onOpenModels && <NoticeAction onClick={onOpenModels}>{t('AiSettingsTitle')}</NoticeAction>
+      }
+    >
+      {t('WorkspaceAiNeedsProvider')}
+    </Notice>
   );
 }
 

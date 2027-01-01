@@ -17,11 +17,17 @@ import {
 } from '@study/server/api';
 import type { MaterialGenerationHistory, MaterialGenerationPlan } from '@study/server/api';
 
+import { rewriteAgentInputSchema } from '../../../src/notes/dto/reply-inputs.dto.ts';
 import { picturedPromptSchema } from '../../../src/shorts/support/pictured-prompt.ts';
 import {
   shortsPlanSchema,
   writtenScriptSchema
 } from '../../../src/shorts/support/short-writing.ts';
+import { textConversionInputSchema } from '../../../src/sources/dto/convert-text.dto.ts';
+import {
+  visionTranscriptionInput,
+  visionTranscriptionOutputSchema
+} from '../../../src/sources/dto/vision-transcription.dto.ts';
 
 export {
   duplicateMaterialItems,
@@ -73,6 +79,13 @@ export const agents = {
   },
   title: { id: 'notes.title', input: titleInputSchema },
   sectionTitle: { id: 'notes.section-title', input: titleInputSchema },
+  rewrite: { id: 'notes.rewrite', input: rewriteAgentInputSchema },
+  textConversion: { id: 'sources.text-conversion', input: textConversionInputSchema },
+  visionTranscription: {
+    id: 'sources.vision-transcription',
+    input: visionTranscriptionInput,
+    output: visionTranscriptionOutputSchema
+  },
   pageTransform: {
     id: 'pages.page-transform',
     input: promptInputSchema,

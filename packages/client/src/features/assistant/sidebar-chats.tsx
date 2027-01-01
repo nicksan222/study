@@ -60,7 +60,7 @@ export function AssistantSidebarChats({
       {chats.isError && (
         <ErrorState
           layout="sidebar"
-          title={t('AssistantLoadFailed')}
+          title={t('AssistantChatsLoadFailed')}
           action={
             <RetryButton
               variant="ghost-muted"

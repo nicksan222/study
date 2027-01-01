@@ -22,6 +22,14 @@ const media = {
 
 const request = requestFixture();
 
+const connected = { 'auth.status': { signedIn: true, email: null, sharing: true } } as const;
+
+/** What the AI models settings read when a notice opens them over the page. */
+const aiSettings = {
+  'settings.availableModels': { models: [] },
+  'settings.refreshModelCatalog': { apiAvailable: true, chatAvailable: true }
+};
+
 /** Shorts of one request, whose highest number plays first. */
 const parts = (first: number, last: number) =>
   singleShorts(last, first, { requestId: request.id }).toReversed();
@@ -211,7 +219,11 @@ test.for([
   async ({ status, button, procedure }, { page, rpc, expect }) => {
     const asked: unknown[] = [];
 
-    rpc.given({ 'shorts.requests': [{ ...request, status }], 'workflows.agentProgress': [] });
+    rpc.given({
+      ...connected,
+      'shorts.requests': [{ ...request, status }],
+      'workflows.agentProgress': []
+    });
     rpc.handle({
       [procedure]: (input: unknown) => {
         asked.push(input);
@@ -229,6 +241,86 @@ test.for([
     expect(asked).toEqual([{ requestId: request.id }]);
   }
 );
+
+test.for([
+  ['english', 'auth', 'AiFailureAuth'],
+  ['italian', 'config', 'AiFailureConfig'],
+  ['english', 'model_unavailable', 'AiFailureModelUnavailable'],
+  ['english', 'rate_limited', 'AiFailureRateLimited']
+] as const)(
+  'shorts stopped in %s by %s name the cause and open the AI settings over the feed',
+  async ([locale, errorKind, reason], { page, rpc, expect }) => {
+    const words = catalogs[locale];
+
+    rpc.given({ ...connected, ...aiSettings, 'shorts.requests': [{ ...request, errorKind }] });
+    const { router } = await page.open('/shorts', { locale });
+    const slide = within(await screen.findByRole('article', { name: request.topic }));
+
+    expect(slide.getByText(words[reason])).toBeVisible();
+    await waitFor(() => expect(slide.getByRole('button', { name: words.Retry })).toBeEnabled());
+    await page.user.click(slide.getByRole('button', { name: words.AiReadinessOpenSettings }));
+
+    expect(await screen.findByRole('dialog', { name: words.Settings })).toBeVisible();
+    await page.user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.state.location.pathname).toBe('/shorts');
+  }
+);
+
+test('shorts the model could not write are not said to be exercises', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({
+    ...connected,
+    'shorts.requests': [{ ...request, errorKind: 'invalid_input' }]
+  });
+  await page.open('/shorts');
+  const slide = within(await screen.findByRole('article', { name: request.topic }));
+
+  expect(slide.getByText(copy.ShortsFailureInvalidInput)).toBeVisible();
+  expect(slide.queryByRole('button', { name: copy.AiReadinessOpenSettings })).toBeNull();
+});
+
+test('a failed request waits for an AI provider to be tried again, and can be discarded', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({ 'shorts.requests': [{ ...request, errorKind: 'transient' }] });
+  await page.open('/shorts');
+  const slide = within(await screen.findByRole('article', { name: request.topic }));
+
+  expect(await slide.findByText(copy.AiReadinessSetup)).toBeVisible();
+  expect(slide.getByRole('button', { name: copy.Retry })).toBeDisabled();
+  expect(slide.getByRole('button', { name: copy.ShortsDiscard })).toBeEnabled();
+  expect(slide.getAllByRole('button', { name: /Open Settings/u })).toHaveLength(1);
+});
+
+test('a refused retry says that the connection ended and leads to the settings', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({
+    ...connected,
+    'shorts.requests': [{ ...request, errorKind: 'internal' }]
+  });
+  rpc.handle({
+    'shorts.retry': () => {
+      throw new StudyError('auth', 'Connect an account');
+    }
+  });
+  await page.open('/shorts');
+  const slide = within(await screen.findByRole('article', { name: request.topic }));
+
+  await waitFor(() => expect(slide.getByRole('button', { name: copy.Retry })).toBeEnabled());
+  await page.user.click(slide.getByRole('button', { name: copy.Retry }));
+
+  expect(await slide.findByText(copy.AiFailureAuth)).toBeVisible();
+  expect(slide.getByRole('button', { name: copy.AiReadinessOpenSettings })).toBeEnabled();
+});
 
 test('draws a failed short again in its own style', async ({ page, rpc, expect }) => {
   const asked: unknown[] = [];
@@ -554,7 +646,7 @@ test('asks for more while three parts of the only request are left', async ({
   const scrollTo = scrollableFeed();
   let asked = 0;
 
-  rpc.given(media);
+  rpc.given({ ...media, ...connected });
   rpc.handle({
     ...shortsLibrary(parts(5, 1)).handlers,
     'shorts.more': () => {
@@ -633,7 +725,7 @@ test('asks for more shorts of a subject near its end, and says when there is not
 }) => {
   const asked: unknown[] = [];
 
-  rpc.given(media);
+  rpc.given({ ...media, ...connected });
   rpc.handle({
     ...shortsLibrary(singleShorts(1, 2)).handlers,
     'shorts.more': (input) => {
@@ -648,6 +740,86 @@ test('asks for more shorts of a subject near its end, and says when there is not
     await screen.findByRole('article', { name: copy.ShortsNothingToReadTitle })
   ).toBeInTheDocument();
   expect(asked).toEqual([{ projectId: PROJECT, topic: copy.ShortsMoreTopic }]);
+});
+
+test.for(['english', 'italian'] as const)(
+  'ends a subject in %s with the way to connect an AI provider, without asking for shorts',
+  async (locale, { page, rpc, expect }) => {
+    const words = catalogs[locale];
+    const scrollTo = scrollableFeed();
+    const writing = requestFixture({ id: 'request-3', projectId: PROJECT, status: 'writing' });
+    let asked = 0;
+
+    rpc.given({ ...media, ...aiSettings, 'workflows.agentProgress': [] });
+    rpc.handle({
+      ...shortsLibrary(singleShorts(1, 2)).handlers,
+      'shorts.more': () => {
+        asked++;
+
+        return { outcome: 'started' };
+      }
+    });
+    await page.open('/shorts?project=1', { locale });
+    const end = await screen.findByRole('article', { name: words.ShortsPausedTitle });
+
+    scrollTo(words.ShortsPausedTitle);
+    expect(within(end).getByText(words.AiReadinessSetup)).toBeVisible();
+    expect(asked).toBe(0);
+    await page.user.click(
+      within(end).getByRole('button', { name: new RegExp(words.AiReadinessOpenSettings, 'u') })
+    );
+    expect(await screen.findByRole('dialog', { name: words.Settings })).toBeVisible();
+    await page.user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await rpc.update(connected);
+    await waitFor(() => expect(asked).toBe(1));
+    expect(reachable()).toEqual([end]);
+    await rpc.update({ 'shorts.requests': [writing] });
+    await waitFor(() => expect(end).not.toBeInTheDocument());
+    expect(reachable()).toEqual([screen.getByRole('article', { name: writing.topic })]);
+  }
+);
+
+test('a refused request for more shorts names the cause and leads to the settings', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({ ...media, ...connected });
+  rpc.handle({
+    ...shortsLibrary(singleShorts(1, 2)).handlers,
+    'shorts.more': () => {
+      throw new StudyError('auth', 'Connect an account');
+    }
+  });
+  await page.open('/shorts?project=1');
+  const end = within(await screen.findByRole('article', { name: copy.ShortsMoreError }));
+
+  expect(end.getByText(copy.AiFailureAuth)).toBeInTheDocument();
+  expect(
+    end.getByRole('button', { name: copy.AiReadinessOpenSettings, hidden: true })
+  ).toBeInTheDocument();
+  expect(end.getByRole('button', { name: copy.Retry, hidden: true })).toBeInTheDocument();
+});
+
+test('more shorts that could not be requested are not blamed on the AI provider', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({ ...media, ...connected });
+  rpc.handle({
+    ...shortsLibrary(singleShorts(1, 2)).handlers,
+    'shorts.more': () => {
+      throw new StudyError('transient', 'The server never answered');
+    }
+  });
+  await page.open('/shorts?project=1');
+  const end = within(await screen.findByRole('article', { name: copy.ShortsMoreError }));
+
+  expect(end.getByRole('button', { name: copy.Retry, hidden: true })).toBeInTheDocument();
+  expect(end.queryByText(copy.AiFailureTransient)).toBeNull();
 });
 
 test('asks for nothing while a subject has no shorts, or while no subject is chosen', async ({

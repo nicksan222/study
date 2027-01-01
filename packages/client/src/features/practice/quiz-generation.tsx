@@ -18,6 +18,7 @@ import {
   writtenExamTopicLimit
 } from '@study/server/api';
 import type {
+  ErrorKind,
   ProjectId,
   ContentInput,
   MaterialGenerationInput,
@@ -27,7 +28,6 @@ import type {
 } from '@study/server/api';
 import {
   Button,
-  RetryButton,
   Dialog,
   DialogTrigger,
   DialogPopup,
@@ -36,7 +36,6 @@ import {
   DialogHeading,
   Input,
   Label,
-  ErrorState,
   Practice,
   Settings
 } from '@study/ui';
@@ -50,7 +49,7 @@ import {
   DictationTextarea,
   useDictationSubmission
 } from '#client/features/voice/index.ts';
-import { AiActionButton as AiButton } from '#client/lib/ai-action-button.tsx';
+import { AiActionButton } from '#client/lib/ai-action-button.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { toStudyError } from '#client/lib/api/errors.ts';
@@ -58,8 +57,10 @@ import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { focusAfterGeneration, useGenerationDialog } from './generation-dialog';
+import { GenerationLauncher } from './generation-launcher';
 import { GenerationSources, useGenerationPages } from './generation-sources';
 import { GenerationWatcher } from './generation-watcher';
+import { modelFailureCause, queuedFailureCause, RequestFailure } from './request-failure';
 import { maximumSources } from './source-selection-toggle';
 import { useWrittenExamRequest } from './written-exam-request';
 import type { TrackExamRequest } from './written-exam-request';
@@ -192,23 +193,20 @@ function GenerationDialog({
     >
       <DialogTrigger
         render={
-          <AiButton
+          <GenerationLauncher
             ref={dialog.trigger}
             data-written-exam-launcher={launcher}
-            className={launcher === 'card' ? 'ui-workspace-card-item' : undefined}
-            tier="medium"
-            provider="configured-or-chatgpt"
+            card={launcher === 'card'}
             size={appearance.size}
             variant={appearance.variant}
             mark={appearance.mark}
+            text={appearance.text}
             label={label}
             disabled={disabled || projectId === undefined}
             disabledReason={projectId === undefined ? t('PracticeChooseSubject') : undefined}
             pending={requests.length > 0}
             workingLabel={t('QuizGenerating')}
-          >
-            {appearance.text && <span>{label}</span>}
-          </AiButton>
+          />
         }
       />
       <DialogPopup
@@ -347,10 +345,6 @@ function useStudyNotesGeneration(accepted: () => void, fallbackTitle: string) {
   return { ...request, title, setTitle };
 }
 
-function useGenerationReadiness(isExam: boolean) {
-  return useAiReadiness('medium', isExam ? 'chatgpt' : undefined);
-}
-
 function useGenerationQuizSettings(kind: GenerationKind) {
   const enabled = !isStudyKind(kind);
   const query = useQuery(
@@ -418,7 +412,7 @@ function useGeneration({
   const isExam = kind === 'exam';
   const isStudyNotes = kind === 'study_notes';
   const studyNotes = useStudyNotesGeneration(notesAccepted, t('PracticeStudyNotesTitle'));
-  const readiness = useGenerationReadiness(isExam);
+  const readiness = useAiReadiness('medium');
   const preferences = useGenerationQuizSettings(kind);
   const exam = useExamOpening(examOpened, trackRequest);
   const start = useMaterialGeneration(accepted);
@@ -521,10 +515,7 @@ function GenerationPanel(props: GenerationPanelProps) {
         </Practice.GenerationPages>
       </Practice.GenerationLayout>
       <Practice.GenerationStatus>
-        <AiReadinessNotice
-          state={model.readiness}
-          setupLabel={model.isExam ? t('WrittenExamChatGptSetup') : undefined}
-        />
+        <AiReadinessNotice tier="medium" state={model.readiness} />
         <GenerationStatus model={model} />
       </Practice.GenerationStatus>
       <DialogFooter>
@@ -769,35 +760,47 @@ function GenerationStatus({ model }: { model: GenerationModel }) {
 
 function GenerationFailure({ model }: { model: GenerationModel }) {
   const { t } = useI18n();
+  const { readiness, preferences } = model;
 
-  return (
-    <ErrorState
-      layout="inline"
-      title={t(generationErrorLabel(model))}
-      action={
-        <RetryButton
-          variant="outline"
-          size="sm"
-          disabled={model.submission.blocked && !model.preferences.failed}
-          onClick={() => {
-            if (model.preferences.failed) void model.preferences.refetch();
-            else model.create();
-          }}
-          label={t('Retry')}
-        />
-      }
-    />
-  );
+  if (!model.isExam && !model.isStudyNotes && preferences.failed)
+    return (
+      <RequestFailure
+        title={t('QuizGenerateError')}
+        readiness={readiness}
+        retry={{ onClick: () => void preferences.refetch() }}
+      />
+    );
+
+  const { title, error, cause } = failedGeneration(model);
+  const { kind } = toStudyError(error);
+
+  return <RequestFailure title={t(title)} cause={cause(kind)} kind={kind} readiness={readiness} />;
 }
 
-function generationErrorLabel(model: GenerationModel) {
-  if (model.isExam) return 'WrittenExamStartError';
+function failedGeneration(model: GenerationModel) {
+  if (model.isExam)
+    return {
+      title: 'WrittenExamStartError',
+      error: model.exam.error,
+      cause: modelFailureCause
+    } as const;
 
-  if (!model.isStudyNotes) return 'QuizGenerateError';
+  if (model.isStudyNotes)
+    return {
+      title: 'PracticeStudyNotesError',
+      error: model.studyNotes.error,
+      cause: studyNotesFailureCause
+    } as const;
 
-  return toStudyError(model.studyNotes.error).kind === 'not_enough'
-    ? 'PracticeStudyNotesEvidenceLimit'
-    : 'PracticeStudyNotesFailed';
+  return {
+    title: 'QuizGenerateError',
+    error: model.start.error,
+    cause: queuedFailureCause
+  } as const;
+}
+
+function studyNotesFailureCause(kind: ErrorKind) {
+  return kind === 'not_enough' ? 'PracticeStudyNotesEvidenceLimit' : queuedFailureCause(kind);
 }
 
 function hasGenerationError(model: GenerationModel) {
@@ -813,9 +816,8 @@ function GenerationAction({ model }: { model: GenerationModel }) {
   const label = t(model.isExam ? 'WrittenExamStart' : 'PracticeGenerateStart');
 
   return (
-    <AiButton
+    <AiActionButton
       tier="medium"
-      provider={model.isExam ? 'chatgpt' : undefined}
       label={label}
       workingLabel={t(model.isExam ? 'WrittenExamStarting' : 'QuizGenerating')}
       pending={model.busy}
@@ -823,6 +825,6 @@ function GenerationAction({ model }: { model: GenerationModel }) {
       onClick={model.create}
     >
       {model.isExam && model.busy ? t('WrittenExamStarting') : label}
-    </AiButton>
+    </AiActionButton>
   );
 }

@@ -9,15 +9,16 @@ import { useAssistantComposer } from './use-composer';
 export function NoteAssistantPanel({ noteId }: { noteId: NoteId }) {
   const note = useAssistant(noteId);
   const composer = useAssistantComposer(note);
+  const model = { ...note, ...composer };
 
   return (
     <Desk.Notebook>
       <MessageScrollerLayout>
-        <AssistantThread model={note} scoped />
+        <AssistantThread model={model} scoped />
       </MessageScrollerLayout>
       <Desk.FloatingComposer>
         <WorkspaceSurface.Dock>
-          <AssistantComposer model={{ ...note, ...composer }} />
+          <AssistantComposer model={model} />
         </WorkspaceSurface.Dock>
       </Desk.FloatingComposer>
     </Desk.Notebook>

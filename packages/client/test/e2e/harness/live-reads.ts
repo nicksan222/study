@@ -1,11 +1,12 @@
+import type { ErrorKind } from '@study/server/api';
 import type { Page, Route } from 'playwright';
 
 /**
- * Withholds named reads between the page and the real server; other requests pass unchanged.
+ * Withholds or fails named reads between the page and the real server; other requests pass unchanged.
  *
  * The real server answers reads faster than a capture can settle, so delaying a request is the
  * only deterministic way to observe a loading state. A withheld request is forwarded as sent once
- * released, and responses are never touched, so payloads always come from real data.
+ * released, and successful responses are never touched, so payloads always come from real data.
  */
 export async function routeLiveReads(page: Page) {
   const rules = new Map<string, (route: Route) => void>();
@@ -19,6 +20,30 @@ export async function routeLiveReads(page: Page) {
   });
 
   return {
+    /** The request is refused as the server would for `kind` of error, until restored. */
+    fail(name: `${string}.${string}`, kind: ErrorKind = 'internal') {
+      const procedure = name.replace('.', '/');
+      const message = 'Read failed';
+
+      rules.set(
+        procedure,
+        (route) =>
+          void route.fulfill({
+            status: 500,
+            json: {
+              json: {
+                defined: false,
+                code: 'INTERNAL_SERVER_ERROR',
+                status: 500,
+                message,
+                data: { kind, message, retryAfterMs: null }
+              }
+            }
+          })
+      );
+
+      return { restore: () => void rules.delete(procedure) };
+    },
     /**
      * The read, named `feature.procedure`, stays pending until released, which forwards its
      * request to the server. `skip` lets earlier reads through, such as a route loader that

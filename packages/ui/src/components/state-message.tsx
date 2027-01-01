@@ -197,6 +197,7 @@ export function StateMessage({
   fact,
   actions,
   detail,
+  notice,
   titleRef,
   placement = 'inline'
 }: {
@@ -208,37 +209,42 @@ export function StateMessage({
   fact?: string;
   actions?: ReactNode;
   detail?: string;
+  /** What became of an action, announced apart from the message it leaves standing. */
+  notice?: ReactNode;
   /** Lets the title take the focus, when this replaces what held it. */
   titleRef?: Ref<HTMLHeadingElement>;
 }) {
   const id = useId();
   const Art = arts[art];
   const message = (
-    <section
-      aria-labelledby={id}
-      role={tone === 'error' ? 'alert' : undefined}
-      className="ui-state-message"
-      data-tone={tone}
-    >
-      <svg aria-hidden="true" width="136" height="104" viewBox="0 0 136 104" fill="none">
-        <Art tone={tone} />
-        <Badge tone={tone} />
-      </svg>
-      <div className="ui-state-message-text">
-        <h2 id={id} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
-          {title}
-        </h2>
-        <p>{body}</p>
-      </div>
-      {fact && (
-        <span className="ui-state-message-fact">
-          <SelectedIcon aria-hidden="true" size={12} />
-          {fact}
-        </span>
-      )}
-      {actions && <div className="ui-state-message-actions">{actions}</div>}
-      {detail && <span className="ui-state-message-detail">{detail}</span>}
-    </section>
+    <>
+      <section
+        aria-labelledby={id}
+        role={tone === 'error' ? 'alert' : undefined}
+        className="ui-state-message"
+        data-tone={tone}
+      >
+        <svg aria-hidden="true" width="136" height="104" viewBox="0 0 136 104" fill="none">
+          <Art tone={tone} />
+          <Badge tone={tone} />
+        </svg>
+        <div className="ui-state-message-text">
+          <h2 id={id} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+            {title}
+          </h2>
+          <p>{body}</p>
+        </div>
+        {fact && (
+          <span className="ui-state-message-fact">
+            <SelectedIcon aria-hidden="true" size={12} />
+            {fact}
+          </span>
+        )}
+        {actions && <div className="ui-state-message-actions">{actions}</div>}
+        {detail && <span className="ui-state-message-detail">{detail}</span>}
+      </section>
+      {notice}
+    </>
   );
 
   if (placement === 'inline') return message;

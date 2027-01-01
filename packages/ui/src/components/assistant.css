@@ -296,6 +296,10 @@
   background: color-mix(in oklab, var(--error) 16%, transparent);
   color: color-mix(in oklab, var(--error) 86%, var(--foreground));
 }
+.study-assistant-failure[data-tone='waiting'] .study-assistant-failure-icon {
+  background: color-mix(in oklab, var(--warning) 16%, transparent);
+  color: color-mix(in oklab, var(--warning) 86%, var(--foreground));
+}
 .study-assistant-failure-body h2 {
   margin: 0;
   font-size: 0.9375rem;

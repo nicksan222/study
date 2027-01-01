@@ -4,18 +4,8 @@ import type { ModelTier } from '@study/server/api';
 import { useAiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 
-export type AiReadinessProvider = 'chatgpt' | 'configured-or-chatgpt';
-
-export function aiReadiness(
-  data: AiConfiguration,
-  tier: ModelTier,
-  provider?: AiReadinessProvider
-): boolean {
+export function aiReadiness(data: AiConfiguration, tier: ModelTier): boolean {
   const setup = data.settings[tier];
-  const signedIn = data.status.signedIn && data.status.sharing;
-
-  // Work that requires ChatGPT ignores a tier set to an API key, as the server does.
-  if (provider === 'chatgpt' || (provider === 'configured-or-chatgpt' && signedIn)) return signedIn;
 
   if (isInferenceKeyProvider(setup.provider))
     return (
@@ -23,7 +13,7 @@ export function aiReadiness(
       data.providers.some((entry) => entry.id === setup.provider && entry.configured)
     );
 
-  return signedIn;
+  return data.status.signedIn && data.status.sharing;
 }
 
 export type AiReadiness = 'checking' | 'unavailable' | 'setup' | 'ready';
@@ -40,16 +30,6 @@ function readiness<T>(
   return ready(query.data) ? 'ready' : 'setup';
 }
 
-export function useAiReadiness(tier: ModelTier, provider?: AiReadinessProvider): AiReadiness {
-  const query = useAiConfiguration();
-  const account = readiness(query.status, (status) => status.signedIn && status.sharing);
-
-  if (query.data && !query.isError)
-    return aiReadiness(query.data, tier, provider) ? 'ready' : 'setup';
-
-  if (provider === 'chatgpt' && account === 'ready') return account;
-
-  if (provider === 'configured-or-chatgpt' && account === 'ready') return 'ready';
-
-  return readiness(query, (data) => aiReadiness(data, tier, provider));
+export function useAiReadiness(tier: ModelTier): AiReadiness {
+  return readiness(useAiConfiguration(), (data) => aiReadiness(data, tier));
 }

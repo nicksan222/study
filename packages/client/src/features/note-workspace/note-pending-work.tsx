@@ -19,11 +19,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { ConfigurationWait } from '#client/lib/configuration-wait.tsx';
 import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
-import { ConfigurationWait } from './configuration-wait';
 import { CopySubmenu } from './copy-submenu';
 import { useStopNoteWork } from './note-pending-work.queries';
 import type { NoteWorkItem } from './note-pending-work.queries';

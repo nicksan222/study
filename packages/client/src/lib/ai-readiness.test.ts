@@ -32,29 +32,16 @@ const data = {
 };
 
 test.describe('AI readiness', () => {
-  test('requires ChatGPT account sharing for written exams', ({ expect }) => {
-    const signedIn = { ...data, status: { ...data.status, signedIn: true, sharing: true } };
-
-    expect(aiReadiness(data, 'medium', 'chatgpt')).toBe(false);
-    expect(
-      aiReadiness(
-        { ...signedIn, status: { ...signedIn.status, sharing: false } },
-        'medium',
-        'chatgpt'
-      )
-    ).toBe(false);
-    expect(aiReadiness(signedIn, 'medium', 'chatgpt')).toBe(true);
-    expect(aiReadiness({ ...signedIn, providers: [] }, 'medium', 'configured-or-chatgpt')).toBe(
-      true
-    );
-  });
-
   test('checks the configured provider for each tier', ({ expect }) => {
     expect(aiReadiness(data, 'tiny')).toBe(false);
     expect(aiReadiness(data, 'medium')).toBe(true);
     expect(aiReadiness({ ...data, status: { ...data.status, signedIn: true } }, 'smart')).toBe(
       false
     );
+    // A signed-in account without plan sharing cannot run model work.
+    expect(
+      aiReadiness({ ...data, status: { ...data.status, signedIn: true, sharing: false } }, 'smart')
+    ).toBe(false);
     expect(
       aiReadiness({ ...data, status: { ...data.status, signedIn: true, sharing: true } }, 'smart')
     ).toBe(true);
@@ -63,29 +50,6 @@ test.describe('AI readiness', () => {
       aiReadiness({ ...data, providers: [{ ...data.providers[0]!, configured: false }] }, 'medium')
     ).toBe(false);
   });
-});
-
-test('ChatGPT remains ready when API-key providers are unavailable', async ({ expect }) => {
-  const { wrapper } = rpcTestTransport(async (tag) => {
-    if (tag === 'auth.status') return { ...data.status, signedIn: true, sharing: true };
-
-    if (tag === 'settings.llmSettings') return data.settings;
-
-    throw new Error('Providers unavailable');
-  });
-  const hook = renderHook(
-    () => ({
-      exam: useAiReadiness('medium', 'chatgpt'),
-      chooser: useAiReadiness('medium', 'configured-or-chatgpt'),
-      quiz: useAiReadiness('medium')
-    }),
-    { wrapper }
-  );
-
-  await waitFor(() =>
-    expect(hook.result.current).toEqual({ exam: 'ready', chooser: 'ready', quiz: 'unavailable' })
-  );
-  hook.unmount();
 });
 
 test('readiness distinguishes loading and failure and refreshes after configuration changes', async ({

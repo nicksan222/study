@@ -5,14 +5,22 @@ import {
   materialGenerationSnapshotSchema,
   executionIdSchema
 } from '@study/server/api';
-import type { Execution } from '@study/server/api';
+import type { ErrorKind, Execution } from '@study/server/api';
 import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
   RouterContextProvider
 } from '@tanstack/react-router';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { vi } from 'vite-plus/test';
@@ -52,9 +60,11 @@ const generation = materialGenerationSnapshotSchema.parse({
 function mount(
   { vi, render }: Pick<ClientTestContext, 'vi' | 'render'>,
   fail = false,
-  failed = false
+  failed: boolean | ErrorKind = false
 ) {
-  const current = failed ? { ...generation, errorKind: 'invalid_input' as const } : generation;
+  const current = failed
+    ? { ...generation, errorKind: failed === true ? ('invalid_input' as const) : failed }
+    : generation;
   let executions: Execution[] = [];
   let active = true;
   const stop = vi.fn<StudyClient['materials.cancelMaterialGeneration']>().mockImplementation(() => {
@@ -151,12 +161,12 @@ test('replaces a failed dismissal with the current retry status', async ({ expec
   mount({ vi, render }, true, true);
 
   await user.click(await screen.findByRole('button', { name: 'Dismiss Cell division quiz' }));
-  await screen.findByRole('status', { name: en.PracticeGenerationStopStatus });
+  await screen.findByRole('status', { name: en.PracticeGenerationDismissStatus });
   await user.click(screen.getByRole('button', { name: en.Retry }));
 
   expect(await screen.findByRole('status', { name: en.PracticeGenerationRetrying })).toBeVisible();
   expect(
-    screen.queryByRole('status', { name: en.PracticeGenerationStopStatus })
+    screen.queryByRole('status', { name: en.PracticeGenerationDismissStatus })
   ).not.toBeInTheDocument();
 });
 
@@ -372,3 +382,136 @@ test('a failed card menu opens its progress, copies its link and retries the gen
   fireEvent.click(await screen.findByRole('menuitem', { name: en.PracticeGenerationRetryAction }));
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
 });
+
+test('a refused retry names its cause and leads to the settings instead of an unconfirmed status', async ({
+  expect
+}) => {
+  const user = userEvent.setup();
+  const { retry } = mount({ vi, render }, false, 'transient');
+  const { useAiSettingsOpen, closeAiSettings } = await import('#client/lib/ai-settings-dialog.ts');
+
+  retry.mockImplementation(() => Promise.reject(new StudyError('auth', 'Connect an account')));
+  await user.click(await screen.findByRole('button', { name: en.Retry }));
+  const status = await screen.findByRole('status', { name: en.SidebarAiSettings });
+
+  expect(
+    screen.queryByRole('status', { name: en.PracticeGenerationRetryStatus })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: en.Retry })).toBeEnabled();
+  await user.pointer({ target: status, keys: '[MouseRight]' });
+  expect(await screen.findByRole('menuitem', { name: en.AiReadinessOpenSettings })).toBeEnabled();
+  await user.click(screen.getByRole('menuitem', { name: en.AgentActivityDetails }));
+  const dialog = await screen.findByRole('dialog', { name: en.AgentActivityDetails });
+
+  expect(
+    within(dialog).getByText(
+      `${en.PracticeGenerationRetryRefused} ${en.AiFailureAuth} ${en.PracticeGenerationFailedKept}`
+    )
+  ).toBeVisible();
+  expect(within(dialog).queryByText(en.PracticeGenerationRetryError)).not.toBeInTheDocument();
+  const open = renderHook(() => useAiSettingsOpen());
+
+  await user.click(within(dialog).getByRole('button', { name: en.AiReadinessOpenSettings }));
+  expect(open.result.current).toBe(true);
+  act(() => closeAiSettings());
+});
+
+test('a reached limit offers the settings after the retry in the card menu', async ({ expect }) => {
+  mount({ vi, render }, false, 'rate_limited');
+  fireEvent.contextMenu(await screen.findByText('Cell division quiz'));
+  await screen.findByRole('menuitem', { name: en.AiReadinessOpenSettings });
+
+  const actions = screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+  expect(actions.indexOf(en.AiReadinessOpenSettings)).toBe(
+    actions.indexOf(en.PracticeGenerationRetryAction) + 1
+  );
+});
+
+test('the run details offer dismissing a failed generation after its ways out', async ({
+  expect
+}) => {
+  const user = userEvent.setup();
+
+  mount({ vi, render }, false, 'auth');
+  fireEvent.contextMenu(await screen.findByText('Cell division quiz'));
+  await user.click(await screen.findByRole('menuitem', { name: en.AgentActivityDetails }));
+  const dialog = await screen.findByRole('dialog', { name: en.AgentActivityDetails });
+  const actions = within(dialog)
+    .getAllByRole('button')
+    .map((button) => button.textContent);
+  const settings = actions.indexOf(en.AiReadinessOpenSettings);
+
+  expect(actions.slice(settings, settings + 3)).toEqual([
+    en.AiReadinessOpenSettings,
+    en.PracticeGenerationRetryAction,
+    en.PracticeGenerationDismiss
+  ]);
+});
+
+test.for(['not_found', 'invalid_input'] as const)(
+  'a retry refused by %s blames the source instead of the earlier failure',
+  async (kind, { expect }) => {
+    const user = userEvent.setup();
+    const { retry } = mount({ vi, render }, false, 'auth');
+
+    retry.mockImplementation(() => Promise.reject(new StudyError(kind, 'Source is missing')));
+    await user.click(await screen.findByRole('button', { name: en.Retry }));
+    const status = await screen.findByRole('status', { name: en.PracticeGenerationFailedStatus });
+
+    await user.pointer({ target: status, keys: '[MouseRight]' });
+    await user.click(await screen.findByRole('menuitem', { name: en.AgentActivityDetails }));
+    const dialog = await screen.findByRole('dialog', { name: en.AgentActivityDetails });
+
+    expect(
+      within(dialog).getByText(
+        `${en.PracticeGenerationRetryRefused} ${en.PracticeGenerationFailureNotFound}`
+      )
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByRole('button', { name: en.AiReadinessOpenSettings })
+    ).not.toBeInTheDocument();
+  }
+);
+
+test('too little new practice does not offer the same setup again in its details', async ({
+  expect
+}) => {
+  const user = userEvent.setup();
+
+  mount({ vi, render }, false, 'not_enough');
+  const status = await screen.findByRole('status', { name: en.PracticeGenerationFailedStatus });
+
+  await user.pointer({ target: status, keys: '[MouseRight]' });
+  await user.click(await screen.findByRole('menuitem', { name: en.AgentActivityDetails }));
+  const dialog = await screen.findByRole('dialog', { name: en.AgentActivityDetails });
+
+  expect(
+    within(dialog).getByText(en.PracticeGenerationFailureNotEnough, { exact: true })
+  ).toBeVisible();
+});
+
+test.for([
+  ['config', 'SidebarAiSettings', 'AiFailureConfig', true],
+  ['rate_limited', 'PracticeGenerationFailedStatus', 'AiFailureRateLimited', true],
+  ['not_found', 'PracticeGenerationFailedStatus', 'PracticeGenerationFailureNotFound', false]
+] as const)(
+  'a generation stopped by %s explains it in its details',
+  async ([kind, label, reason, settings], { expect }) => {
+    const user = userEvent.setup();
+
+    mount({ vi, render }, false, kind);
+    const status = await screen.findByRole('status', { name: en[label] });
+
+    await user.pointer({ target: status, keys: '[MouseRight]' });
+    await user.click(await screen.findByRole('menuitem', { name: en.AgentActivityDetails }));
+    const dialog = await screen.findByRole('dialog', { name: en.AgentActivityDetails });
+
+    expect(
+      within(dialog).getByText(`${en[reason]} ${en.PracticeGenerationFailedKept}`)
+    ).toBeVisible();
+    expect(
+      within(dialog).queryAllByRole('button', { name: en.AiReadinessOpenSettings })
+    ).toHaveLength(settings ? 1 : 0);
+  }
+);

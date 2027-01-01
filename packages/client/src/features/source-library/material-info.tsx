@@ -24,10 +24,13 @@ import {
 } from '@study/ui';
 import type { ReactNode } from 'react';
 
+import { AiSettingsButton } from '#client/lib/ai-failure.tsx';
+import { ConfigurationWait } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 
 import { omissionLabels, RetainedDocumentPreview } from '../document-presentation';
+import { extractionWaits } from './extraction-job';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionDetails } from './extraction-job-view';
 import { OriginalDownload } from './original-download';
@@ -187,10 +190,17 @@ function ExtractedTextOmissions({
   );
 }
 
+/** The notice above the material explains a wait or provider failure; the row names the state. */
+function extractionRowLabel(job: ExtractionJob) {
+  if (job.status === 'complete') return 'MaterialExtractionReadyForAi';
+
+  return job.waitReason || job.providerFailure ? job.sidebar : job.summary;
+}
+
 function ExtractionRow({ job, onOpenText }: { job: ExtractionJob; onOpenText: () => void }) {
   const { t } = useI18n();
   const tone = extractionTone(job);
-  const label = job.status === 'complete' ? 'MaterialExtractionReadyForAi' : job.summary;
+  const label = extractionRowLabel(job);
 
   return (
     <SourceReader.InfoRow
@@ -297,15 +307,34 @@ export function MaterialInfo({
   );
 }
 
-/** Failed extraction is announced above the material with its recovery action. */
-export function ExtractionFailureNotice({
+function FailedExtractionActions({
   sourceId,
-  job
+  revision,
+  settings
 }: {
   sourceId: SourceId;
-  job: ExtractionJob;
+  revision: number;
+  settings: NonNullable<ExtractionJob['providerFailure']>['settings'] | undefined;
 }) {
+  return (
+    <>
+      {settings === 'first' && <AiSettingsButton variant="default" />}
+      <ProcessingRetry
+        sourceId={sourceId}
+        revision={revision}
+        variant={settings === 'first' ? 'outline' : 'default'}
+        icon={<RetryIcon aria-hidden="true" />}
+      />
+      {settings === 'after_retry' && <AiSettingsButton />}
+    </>
+  );
+}
+
+/** Paused or failed extraction is explained above the material with its way out. */
+export function ExtractionNotice({ sourceId, job }: { sourceId: SourceId; job: ExtractionJob }) {
   const { t } = useI18n();
+
+  if (job.waitReason) return <ConfigurationWait reason={job.waitReason} labels={extractionWaits} />;
 
   if (job.status !== 'failed') return null;
 
@@ -313,14 +342,13 @@ export function ExtractionFailureNotice({
     <ErrorState
       layout="banner"
       title={t('MaterialExtractionFailedTitle')}
-      description={t('MaterialExtractionFailedBody')}
+      description={t(job.providerFailure?.message ?? 'MaterialExtractionFailedBody')}
       action={
         job.retryRevision !== undefined && (
-          <ProcessingRetry
+          <FailedExtractionActions
             sourceId={sourceId}
             revision={job.retryRevision}
-            variant="outline"
-            icon={<RetryIcon aria-hidden="true" />}
+            settings={job.providerFailure?.settings}
           />
         )
       }

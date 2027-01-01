@@ -51,9 +51,24 @@ export const controlContract = {
     finishRetries: oc.input(z.object({ id: executionIdSchema })).output(z.void())
   },
   account: {
-    /** Saves ChatGPT credentials as a completed sign-in would. */
+    /** Saves account credentials as a completed sign-in would, or as one that has since expired. */
     connect: oc
-      .input(z.object({ subject: z.string(), clientId: z.string(), refreshToken: z.string() }))
+      .input(
+        z.object({
+          subject: z.string(),
+          clientId: z.string(),
+          refreshToken: z.string(),
+          /** False is a ChatGPT sign-in that left plan use off. */
+          sharing: z.boolean().default(true),
+          modelGrant: z
+            .object({
+              provider: z.enum(['huggingface', 'openrouter-signin']),
+              accessToken: z.string(),
+              expiresAt: z.number().nullable()
+            })
+            .optional()
+        })
+      )
       .output(z.void())
   },
   faults: {

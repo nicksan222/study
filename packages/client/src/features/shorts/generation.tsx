@@ -32,7 +32,7 @@ export function useShortsGeneration(accepted: () => void) {
     unavailable: availability.data?.available === false,
     ready: availability.data?.available === true && topic.trim() !== '',
     isPending: create.isPending,
-    isError: create.isError,
+    error: create.error,
     start: (projectId: ProjectId, inputs: ContentInput[]) =>
       create.mutate(
         { topic: topic.trim(), inputs, style, sequence, projectId },

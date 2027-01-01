@@ -112,3 +112,16 @@ test('opens on ChatGPT when nothing is connected', ({ expect }) => {
 
   expect(result.current.credentialProvider).toBe('1');
 });
+
+test('opens on the account whose expired sign-in stopped a task', ({ expect }) => {
+  const { result } = mount(
+    { rpcTestTransport, renderHook },
+    {
+      ...data,
+      providers: [{ ...data.providers[0]!, configured: true }],
+      status: { signedIn: false, email: null, sharing: true, provider: 'huggingface' }
+    }
+  );
+
+  expect(result.current.credentialProvider).toBe('huggingface');
+});

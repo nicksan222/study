@@ -10,8 +10,7 @@ import {
   joined,
   mediaSize,
   moment,
-  secondsTaken,
-  sourceCount
+  secondsTaken
 } from '../src/index.ts';
 
 test('formats joined labels, rounded media sizes and localized seconds', () => {
@@ -22,7 +21,6 @@ test('formats joined labels, rounded media sizes and localized seconds', () => {
 });
 
 test('counts, dates and anchors', () => {
-  assert.strictEqual(sourceCount('italian', 2), '2 fonti');
   assert.strictEqual(age('english', 604800), '1w');
   assert.strictEqual(elapsed('english', 30), 'just now');
   assert.strictEqual(elapsed('english', 4 * 60 + 59), '4 minutes ago');

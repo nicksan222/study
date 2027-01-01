@@ -3,7 +3,7 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
-import { noteIdSchema } from '#api/ids';
+import { messageIdSchema, noteIdSchema } from '#api/ids';
 
 let app: TestApp;
 
@@ -13,13 +13,19 @@ beforeAll(async () => {
 
 afterAll(() => app.close());
 
-test('a procedure that needs a ChatGPT account refuses without one', async () => {
+test('merging notes uses no model, so it runs without a connected provider', async () => {
   await expect(
     app.client.notes.mergeNotes({
       noteIds: [noteIdSchema.parse(1n), noteIdSchema.parse(2n)],
       intentKey: 'merge'
     })
-  ).rejects.toMatchObject({ kind: 'auth' });
+  ).rejects.toMatchObject({ kind: 'not_found' });
+});
+
+test('answering again leaves the choice of model to the reply, whichever tier its note uses', async () => {
+  await expect(
+    app.client.notes.reanswer({ messageId: messageIdSchema.parse(1n) })
+  ).rejects.toMatchObject({ kind: 'not_found' });
 });
 
 test('returns and reuses an Italian title suggestion over RPC', async () => {

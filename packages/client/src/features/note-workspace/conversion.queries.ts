@@ -2,13 +2,14 @@ import { canConvertMessage } from '@study/server/api';
 import type { VersionId, ChatMessage } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
-import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
+import { useModelRequest } from './model-request';
+
 /** Discovers eligible methods and retains immutable request variables for transport retries. */
 export function useMessageConversion(message: ChatMessage, versionId: VersionId) {
-  const readiness = useAiReadiness('tiny');
+  const model = useModelRequest('tiny');
   const strategies = useQuery(orpc.sources.conversionStrategies.queryOptions({ input: {} }));
   const preferences = useWorkspacePreferences();
   const strategy = strategies.data?.find(
@@ -19,19 +20,16 @@ export function useMessageConversion(message: ChatMessage, versionId: VersionId)
 
   return {
     available,
-    readiness,
     mutation,
-    convert: () => {
-      if (readiness !== 'ready') return;
-
+    request: model.request(() =>
       mutation.mutate({
         messageId: message.id,
         expectedActiveVersionId: versionId,
         strategyId: preferences.textConversionStrategy
-      });
-    },
+      })
+    ),
     retry:
-      readiness === 'ready'
+      model.readiness === 'ready'
         ? () => {
             if (mutation.variables) mutation.mutate(mutation.variables);
           }

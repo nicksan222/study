@@ -154,6 +154,11 @@ async function biologyLibrary(
   };
 }
 
+/** The highlighter loads after the text, which stays plain until then. */
+function highlighted(page: BrowserFixtures['page']) {
+  return page.locator('[data-materials-reader] .study-code-line span[style]').first();
+}
+
 test('Board materials markdown preview', async ({
   page,
   rpc,
@@ -166,24 +171,18 @@ test('Board materials markdown preview', async ({
   const reader = page.locator('[data-materials-reader]');
 
   await page.goto(library.path(library.summary));
-  const visible = reader.getByText('# Glycolysis', { exact: true });
+  const coloured = highlighted(page);
 
-  await expectScreenshot('materials', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expect(reader.getByText('# Glycolysis', { exact: true })).toBeVisible();
+
+  await expectScreenshot('materials', { ready: () => expect(coloured).toBeVisible() });
   await setTheme('light');
-  await expectScreenshot('materials', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expectScreenshot('materials', { ready: () => expect(coloured).toBeVisible() });
   await setTheme('dark');
   await setDevice('tablet');
-  await expectScreenshot('materials', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expectScreenshot('materials', { ready: () => expect(coloured).toBeVisible() });
   await setDevice('phone');
-  await expectScreenshot('materials', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expectScreenshot('materials', { ready: () => expect(coloured).toBeVisible() });
 });
 
 test('Board materials inline editor', async ({
@@ -788,23 +787,18 @@ test('Board materials code preview', async ({
   setTheme
 }) => {
   const visible = await openFormat({ page, rpc, expect }, formatScreens[5]);
+  const coloured = highlighted(page);
 
-  await expectScreenshot('format-code', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expect(visible).toBeVisible();
+
+  await expectScreenshot('format-code', { ready: () => expect(coloured).toBeVisible() });
   await setTheme('light');
-  await expectScreenshot('format-code', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expectScreenshot('format-code', { ready: () => expect(coloured).toBeVisible() });
   await setTheme('dark');
   await setDevice('tablet');
-  await expectScreenshot('format-code', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expectScreenshot('format-code', { ready: () => expect(coloured).toBeVisible() });
   await setDevice('phone');
-  await expectScreenshot('format-code', {
-    ready: () => expect(visible).toBeVisible()
-  });
+  await expectScreenshot('format-code', { ready: () => expect(coloured).toBeVisible() });
 });
 
 test('Board materials audio transcript', async ({

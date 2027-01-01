@@ -14,8 +14,8 @@ export function ProcessingRetry({
 }: {
   sourceId: SourceId;
   revision: number;
-  /** Failure banners use the outlined recovery action. */
-  variant?: 'ghost' | 'outline';
+  /** A failure banner leads with this action, unless Settings must come first. */
+  variant?: 'ghost' | 'outline' | 'default';
   icon?: ReactNode;
 }) {
   const { t } = useI18n();

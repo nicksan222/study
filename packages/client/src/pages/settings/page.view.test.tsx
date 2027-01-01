@@ -222,6 +222,8 @@ test.for([
   ['Custom instructions', 'Custom instructions', 'instructions'],
   ['Questions per quiz', 'Quizzes', 'quizzes'],
   ['New cards per day', 'Flashcards', 'flashcards'],
+  ['Hugging Face', 'AI models', 'models'],
+  ['OpenRouter', 'AI models', 'models'],
   ['Automatic note titles', 'AI behavior', 'automation']
 ] as const)('finds %s under its focused %s section', ([search, label, section], { expect }) => {
   const onSectionChange = vi.fn();

@@ -662,6 +662,81 @@ test('reviews text answers as labeled read-only content and keeps multiline feed
   expect(rpc['learning.answerQuestion']).not.toHaveBeenCalled();
 });
 
+const ungradedAnswer = {
+  id: 7n,
+  position: 0n,
+  kind: 'open',
+  prompt: 'Explain transport.',
+  answer: { type: 'open', answer: 'It moves substances.' },
+  referenceAnswer: 'Transport moves substances.',
+  explanation: 'Transport moves substances.',
+  feedback: null,
+  score: null,
+  grading: 'ungraded'
+};
+
+test.for([
+  {
+    state: 'a pause for a lost connection',
+    grading: { configurationWaitReason: 'auth' },
+    text: en.NoteWaitAuth,
+    label: en.PracticeGradingPaused,
+    settings: true
+  },
+  {
+    state: 'a refused connection',
+    grading: { failureKind: 'auth' },
+    text: `${en.PracticeGradingFailed} ${en.AiFailureAuth} ${en.PracticeGradingRetake}`,
+    label: en.PracticeNotGraded,
+    settings: true
+  },
+  {
+    state: 'a reached limit',
+    grading: { failureKind: 'rate_limited' },
+    text: `${en.PracticeGradingFailed} ${en.PracticeGradingRateLimited} ${en.PracticeGradingRetake}`,
+    label: en.PracticeNotGraded,
+    settings: true
+  },
+  {
+    state: 'an unreachable provider',
+    grading: { failureKind: 'transient' },
+    text: `${en.PracticeGradingFailed} ${en.PracticeGradingTransient} ${en.PracticeGradingRetake}`,
+    label: en.PracticeNotGraded,
+    settings: false
+  },
+  {
+    state: 'a refused request',
+    grading: { failureKind: 'invalid_input' },
+    text: `${en.PracticeGradingFailed} ${en.PracticeGradingRetake}`,
+    label: en.PracticeNotGraded,
+    settings: false
+  }
+])('the results explain $state', async ({ grading, text, label, settings }, { expect }) => {
+  const rpc = practiceRpc({ vi });
+
+  rpc['learning.attempt'].mockReturnValue(
+    Promise.resolve(
+      quizAttemptCompletedSchema.parse({
+        ...completed,
+        scoring: { complete: false, gradedCount: 0, questionCount: 1, earned: 0, score: null },
+        questions: [{ ...ungradedAnswer, ...grading }]
+      })
+    )
+  );
+  materialFixtures.mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/practice/41?attempt=70',
+    rpc
+  );
+  const review = await screen.findByRole('region', { name: en.PracticeResults });
+
+  expect(within(review).getByText(text)).toBeInTheDocument();
+  expect(within(within(review).getByRole('listitem')).getByText(label)).toBeInTheDocument();
+  expect(
+    within(review).queryAllByRole('button', { name: new RegExp(en.AiReadinessOpenSettings) })
+  ).toHaveLength(settings ? 1 : 0);
+});
+
 test('distinguishes pending grading from unanswered text across the listed results', async ({
   expect
 }) => {
@@ -832,7 +907,8 @@ test('hands a committed pending answer back to live grading when the query catch
         explanation: 'A prime has two divisors.',
         score: null,
         feedback: null,
-        grading: 'ungraded'
+        grading: 'ungraded',
+        configurationWaitReason: 'auth'
       }
     ]
   });
@@ -843,7 +919,8 @@ test('hands a committed pending answer back to live grading when the query catch
         ...saved.results![0],
         score: 0,
         feedback: 'Live grading corrected the answer.',
-        grading: 'graded'
+        grading: 'graded',
+        configurationWaitReason: undefined
       }
     ]
   });
@@ -871,13 +948,15 @@ test('hands a committed pending answer back to live grading when the query catch
 
   try {
     expect(
-      await screen.findByText(en.PracticeUngraded, { selector: '[role=status]', exact: true })
+      await screen.findByText(en.PracticeGradingPaused, { selector: '[role=status]', exact: true })
     ).toBeInTheDocument();
+    expect(screen.getByText(en.NoteWaitAuth)).toBeInTheDocument();
   } finally {
     release(graded);
   }
 
   expect(await screen.findByText('Live grading corrected the answer.')).toBeInTheDocument();
+  expect(screen.queryByText(en.NoteWaitAuth)).toBeNull();
   expect(
     screen.getByText(en.VerdictIncorrect, { selector: '[role=status]', exact: true })
   ).toBeInTheDocument();

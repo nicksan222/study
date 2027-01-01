@@ -7,6 +7,8 @@ import { AgentToolCall } from './tool-call';
 import { settledAgentTool } from './tool-state';
 import { useAgentProgress } from './use-agent-progress';
 
+export { toolFailures } from './tool-call';
+
 const progressLabels = {
   running: 'AgentStreamingPreview',
   completed: 'workspace.state.completed',

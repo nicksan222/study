@@ -362,6 +362,10 @@ export class LearningReviewRepository {
 
     if (attempt.status !== 'completed') return null;
 
+    // An answer still without a grade would count as wrong.
+    if (attempt.questions.some((question) => question.answer && question.score === null))
+      return null;
+
     return {
       correct: attempt.questions.filter((question) => question.score === 1).length,
       total: attempt.scoring.questionCount

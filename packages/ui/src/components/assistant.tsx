@@ -4,6 +4,7 @@ import {
   CompletedIcon,
   DisclosureIcon,
   ErrorIcon,
+  InfoIcon,
   MoveUpIcon
 } from '@study/icons';
 import { useId } from 'react';
@@ -165,21 +166,29 @@ function ToolField({ label, value }: { label: string; value?: ReactNode }) {
   );
 }
 
-/** A failed reply: the explanation followed by recovery actions aligned with its text. */
+/**
+ * A reply without an answer: the explanation followed by recovery actions aligned with its text.
+ * A `waiting` reply continues by itself once the learner acts, so it is announced calmly.
+ */
 function Failure({
   title,
   description,
-  actions
+  actions,
+  tone = 'failed'
 }: {
   title: string;
   description?: string;
   actions?: ReactNode;
+  tone?: 'failed' | 'waiting';
 }) {
+  const waiting = tone === 'waiting';
+  const Icon = waiting ? InfoIcon : ErrorIcon;
+
   return (
-    <div className="study-assistant-failure" role="alert">
+    <div className="study-assistant-failure" data-tone={tone} role={waiting ? 'status' : 'alert'}>
       <div className="study-assistant-failure-body">
         <span className="study-assistant-failure-icon">
-          <ErrorIcon size={18} aria-hidden="true" />
+          <Icon size={18} aria-hidden="true" />
         </span>
         <div>
           <h2>{title}</h2>

@@ -64,7 +64,7 @@ type ProcessingExecution = ReturnType<typeof useSourceProcessingExecution>;
 function capabilityReason(state: ProcessingExecution) {
   if (isPublished(state.processing)) return;
 
-  if (state.data?.failureKind === 'unsupported') return 'retry';
+  if (state.data?.failureKind && state.data.failureKind !== 'cancelled') return 'explain';
 
   if (!state.data && !state.isPending && !state.isError && state.processing?.requestedAtMs == null)
     return 'classify';
@@ -84,7 +84,7 @@ function useExtractionCapability(
 
   return {
     capability: reason ? capability.data : undefined,
-    pending: reason === 'classify' && capability.isPending,
+    pending: reason !== undefined && capability.isPending,
     unavailable: reason === 'classify' && capability.isError
   };
 }

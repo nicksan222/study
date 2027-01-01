@@ -136,6 +136,8 @@ const sections = [
       'SettingsAi',
       'AiSettingsAccount',
       'AiSettingsChatGpt',
+      'AiSettingsHuggingFace',
+      'AiSettingsOpenRouterAccount',
       'AiSettingsSignIn',
       'AiSettingsSignOut',
       'AiSettingsApiKey',
@@ -376,6 +378,7 @@ export function PageView({
           initialProject={initialProject}
           onProjectDeleted={onProjectDeleted}
           onClose={onClose}
+          onSectionChange={onSectionChange}
         />
       )}
     </Settings.Root>
@@ -455,7 +458,8 @@ function SectionContent({
   search,
   initialProject,
   onProjectDeleted,
-  onClose
+  onClose,
+  onSectionChange
 }: {
   section: SettingsSectionId;
   model: AppearanceModel;
@@ -463,6 +467,7 @@ function SectionContent({
   initialProject?: ProjectId;
   onProjectDeleted?: (id: ProjectId) => void;
   onClose: () => void;
+  onSectionChange?: (section: SettingsSectionId) => void;
 }) {
   const content = {
     projects: <ProjectSettings initialProject={initialProject} onDeleted={onProjectDeleted} />,
@@ -478,11 +483,15 @@ function SectionContent({
     reading: <ReadingSettings />,
     models: <AiSettings />,
     instructions: <AgentRulesSettings />,
-    automation: <AiWritingSettings />,
+    automation: (
+      <AiWritingSettings onOpenModels={onSectionChange && (() => onSectionChange('models'))} />
+    ),
     performance: <PerformanceSettings />,
     analytics: <AnalyticsSettings />,
     usage: <UsageSettings />,
-    activity: <AiActivitySettings />,
+    activity: (
+      <AiActivitySettings onOpenModels={onSectionChange && (() => onSectionChange('models'))} />
+    ),
     study_notes: <AgentRulesSettings studyNotes />,
     flashcards: <StudySettings />,
     quizzes: <QuizSettings />,

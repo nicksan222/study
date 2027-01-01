@@ -34,7 +34,7 @@ import type { useMessageActions } from './message-actions.queries';
 import { MessageDeletion } from './message-deletion';
 import { selectableVersions } from './message-version-stepper';
 import { MessageWorkDetails } from './message-work-details';
-import type { MessageWorkTarget } from './message-work-details';
+import type { MessageWorkTarget } from './pending-message-work.queries';
 
 type Model = ReturnType<typeof useMessageActions>;
 
@@ -133,7 +133,7 @@ function actionDisabled(model: Model, mode: (typeof actions)[number]['mode']) {
 
   if (mode === 'activate') return model.active;
 
-  return !model.active || (mode !== 'edit' && model.readiness !== 'ready');
+  return !model.active;
 }
 
 /** The message's edit, rewrite and conversion actions. */
@@ -141,7 +141,7 @@ function MessageActionItems({ model }: { model: Model }) {
   const { conversion } = model;
   const conversionDisabled =
     actionDisabled(model, 'edit') ||
-    conversion.readiness !== 'ready' ||
+    conversion.request.disabled ||
     conversion.blocked ||
     conversion.mutation.isPending;
 
@@ -163,7 +163,12 @@ function MessageActionItems({ model }: { model: Model }) {
           </ContextMenuItem>
         ))}
       {conversion.available && (
-        <ContextMenuItem disabled={conversionDisabled} onClick={conversion.convert}>
+        <ContextMenuItem
+          disabled={conversionDisabled}
+          aria-haspopup={conversion.request.popup}
+          title={conversion.request.reason && model.t(conversion.request.reason)}
+          onClick={conversion.request.run}
+        >
           <ConvertToTextIcon aria-hidden="true" />
           {model.t('NoteConvertText')}
         </ContextMenuItem>

@@ -333,9 +333,7 @@ function MessageVersionBody({
           </MessageActions>
         )}
       </QuestionActions>
-      {version.status !== 'complete' && (
-        <PendingMessageWork noteId={message.noteId} messageId={message.id} versionId={version.id} />
-      )}
+      {version.status !== 'complete' && <PendingMessageWork message={message} version={version} />}
     </>
   );
 }

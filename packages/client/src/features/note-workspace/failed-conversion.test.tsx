@@ -65,7 +65,8 @@ function createApi() {
   return {
     snapshot: vi.fn(),
     convert: vi.fn(),
-    discard: vi.fn()
+    discard: vi.fn(),
+    executions: vi.fn()
   };
 }
 
@@ -94,7 +95,8 @@ test.beforeEach(() => {
   fixture = rpcHandlersTransport({
     'notes.replySnapshot': api.snapshot,
     'notes.convertMessage': api.convert,
-    'notes.deleteMessageVersion': api.discard
+    'notes.deleteMessageVersion': api.discard,
+    'workflows.executions': api.executions
   });
   api.snapshot.mockResolvedValue({
     requestId: 'saved-conversion',
@@ -109,6 +111,7 @@ test.beforeEach(() => {
       conversion: { strategyId: 'saved-strategy', baseVersionId: 3n }
     }
   });
+  api.executions.mockResolvedValue({ items: [], next: null });
   api.convert.mockResolvedValue({
     requestId: 'new-conversion',
     noteId: 1n,
@@ -191,6 +194,41 @@ test('blocks AI conversion recovery without setup while preserving discard', asy
   fireEvent.click(screen.getByRole('button', { name: 'NoteDiscardConversion' }));
   await waitFor(() => expect(api.discard).toHaveBeenCalledWith({ messageId: 2n, versionId: 4n }));
 });
+
+test.for([
+  { readiness: 'setup', unreadable: 0 },
+  { readiness: 'unavailable', unreadable: 1 }
+] as const)(
+  'says why a conversion failed and leads to Settings while readiness is $readiness',
+  async ({ readiness, unreadable }, { expect }) => {
+    vi.mocked(useAiReadiness).mockReturnValue(readiness);
+    api.executions.mockResolvedValue({
+      items: [
+        {
+          id: 'execution',
+          workflow: 'reply',
+          correlationId: 'saved-conversion',
+          status: 'completed',
+          outcome: 'failure',
+          failureKind: 'config',
+          configurationWaitReason: null,
+          canCancel: false,
+          createdAtMs: 1n,
+          updatedAtMs: 1n
+        }
+      ],
+      next: null
+    });
+    render(
+      <Provider>
+        <FailedMessageConversion message={message} version={message.versions[1]} />
+      </Provider>
+    );
+    expect(await screen.findByText(/AiFailureConfig.*NoteConversionFailedHelp/)).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'AiReadinessOpenSettings' })).toHaveLength(1);
+    expect(screen.queryAllByText('AiReadinessUnavailable')).toHaveLength(unreadable);
+  }
+);
 
 test('offers retry and discard from the failed conversion context menu', async ({ expect }) => {
   render(

@@ -21,12 +21,13 @@ import { Button, ErrorState, Practice, QuizSessionView, QuizFinishView } from '@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { ComponentProps, RefObject } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AttemptState } from './attempt-state';
+import { gradingBlock, GradingNotice } from './grading-notice';
 import { ClientPracticePresentation } from './presentation';
 import { QuizGenerationAction } from './quiz-generation';
 import { QuizQuestion } from './quiz-question';
@@ -337,7 +338,6 @@ function AttemptQuestions({
   const answered = attempt.questions.filter((item) => item.answer !== null).length;
   const previous = index > 0 ? () => select(index - 1) : undefined;
   const review = reviewAction(answered === attempt.questions.length, response, select);
-  const error = answerError ? <OperationError /> : undefined;
 
   return (
     <ClientPracticePresentation>
@@ -349,13 +349,13 @@ function AttemptQuestions({
         total={attempt.questions.length}
       >
         {question ? (
-          <QuizQuestion
+          <AttemptQuestion
             key={String(question.id)}
             question={question}
-            response={questionResponse(attempt, response, continueAfterFeedback)}
+            reply={questionResponse(attempt, response, continueAfterFeedback)}
             last={index === attempt.questions.length - 1}
             pending={pending}
-            error={error}
+            answerError={answerError}
             previous={previous}
             review={review}
             submit={(value) =>
@@ -373,6 +373,33 @@ function AttemptQuestions({
         )}
       </QuizSessionView>
     </ClientPracticePresentation>
+  );
+}
+
+/** One question with its saved answer's feedback, or what kept that answer from being saved or graded. */
+function AttemptQuestion({
+  reply,
+  answerError,
+  ...props
+}: Omit<ComponentProps<typeof QuizQuestion>, 'response' | 'error'> & {
+  reply: ReturnType<typeof questionResponse>;
+  answerError: boolean;
+}) {
+  const { t } = useI18n();
+  const block = reply?.result && gradingBlock([reply.result]);
+  const notice = block && <GradingNotice block={block} />;
+
+  return (
+    <QuizQuestion
+      {...props}
+      response={
+        reply && {
+          ...reply,
+          heldLabel: block && t(block.waitReason ? 'PracticeGradingPaused' : 'PracticeNotGraded')
+        }
+      }
+      error={answerError ? <OperationError /> : notice}
+    />
   );
 }
 

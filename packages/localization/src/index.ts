@@ -1,7 +1,7 @@
 export { anchorLabel } from './anchors.ts';
 export type { Locale, MessageKey } from './catalog.ts';
 export { catalogs } from './catalog.ts';
-export { cardCount, questionCount, questionNumber, reviewProgress, sourceCount } from './counts.ts';
+export { cardCount, questionCount, questionNumber, reviewProgress } from './counts.ts';
 export { joined, mediaSize, secondsTaken } from './formatting.ts';
 export type { StaticMessageKey } from './i18n.ts';
 export { countText, createLocalization, text } from './i18n.ts';

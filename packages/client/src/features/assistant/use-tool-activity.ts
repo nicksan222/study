@@ -16,16 +16,20 @@ export function useToolActivity(message: ChatMessage) {
       input: requestId ? { correlationId: requestId } : skipToken
     })
   );
-  const runs = progress.data?.filter(isReplyRun) ?? [];
+  const tools = (progress.data?.filter(isReplyRun) ?? []).flatMap((run) =>
+    run.tools.map((tool) => ({
+      ...settledAgentTool(tool, run),
+      activityId: `${run.runId}:${tool.toolCallId}`
+    }))
+  );
+  // Until the reply is committed, its own state reports an unreadable request or a provider fault.
+  const answered =
+    message.versions.find((version) => version.id === message.activeVersionId)?.status ===
+    'complete';
 
   return {
-    tools: runs.flatMap((run) =>
-      run.tools.map((tool) => ({
-        ...settledAgentTool(tool, run),
-        activityId: `${run.runId}:${tool.toolCallId}`
-      }))
-    ),
-    error: provenance.isError || progress.isError,
+    tools,
+    error: progress.isError || (answered && provenance.isError),
     retry: () => {
       void provenance.refetch();
 

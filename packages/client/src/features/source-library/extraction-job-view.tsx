@@ -1,7 +1,7 @@
 import type { SourceId, ExecutionId } from '@study/server/api';
-import { Button, SourceReader, StatusMessage } from '@study/ui';
-import { Link } from '@tanstack/react-router';
+import { SourceReader, StatusMessage } from '@study/ui';
 
+import { AiSettingsButton } from '#client/lib/ai-failure.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useAgentProgress } from '../agent-progress';
@@ -18,18 +18,16 @@ export function ExtractionSummary({
   allowRetry: boolean;
 }) {
   const { t } = useI18n();
+  const settings = job.providerFailure?.settings;
 
   return (
     <SourceReader.ExtractionSummary>
       <StatusMessage data-material-extraction-status={job.status}>{t(job.summary)}</StatusMessage>
-      {job.status === 'waiting' && (
-        <Button size="sm" variant="ghost" render={<Link to="/settings" />}>
-          {t('Settings')}
-        </Button>
-      )}
+      {(job.waitReason || settings === 'first') && <AiSettingsButton variant="ghost" />}
       {allowRetry && job.retryRevision !== undefined && (
         <ProcessingRetry sourceId={sourceId} revision={job.retryRevision} />
       )}
+      {settings === 'after_retry' && <AiSettingsButton variant="ghost" />}
     </SourceReader.ExtractionSummary>
   );
 }

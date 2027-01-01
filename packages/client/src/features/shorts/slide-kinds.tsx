@@ -59,8 +59,8 @@ const slideKinds: {
     stage: (slide) => <UnloadedStage title={unloadedTitle(slide)} retry={slide.retry} />
   },
   stopped: {
-    label: ({ reason }, t) => t(stopTitles[reason]),
-    stage: ({ reason, retry }) => <StoppedStage reason={reason} retry={retry} />
+    label: ({ stop }, t) => t(stopTitles[stop.reason]),
+    stage: ({ stop, retry }) => <StoppedStage stop={stop} retry={retry} />
   }
 };
 

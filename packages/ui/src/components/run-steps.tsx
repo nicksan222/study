@@ -1,15 +1,16 @@
 import { Accordion as AccordionPrimitive } from '@base-ui/react/accordion';
-import { CancelledIcon, DisclosureIcon, ErrorIcon, SelectedIcon } from '@study/icons';
+import { CancelledIcon, DisclosureIcon, ErrorIcon, PauseIcon, SelectedIcon } from '@study/icons';
 import type { ReactNode } from 'react';
 
 import { Badge } from './badge.tsx';
 import { semanticPart as part } from './semantic-part.tsx';
 import { Spinner } from './spinner.tsx';
 
-type RunStepStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+type RunStepStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 
 const badges = {
   running: 'info',
+  waiting: 'outline',
   completed: 'outline',
   failed: 'destructive',
   cancelled: 'outline'
@@ -56,6 +57,8 @@ function StatusIcon({ status, label }: { status: RunStepStatus; label: string })
   switch (status) {
     case 'running':
       return <Spinner size="md" label={label} aria-hidden="true" />;
+    case 'waiting':
+      return <PauseIcon aria-hidden="true" />;
     case 'failed':
       return <ErrorIcon aria-hidden="true" />;
     case 'cancelled':

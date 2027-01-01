@@ -11,16 +11,26 @@ import {
 } from '@study/ui';
 import { memo, useState } from 'react';
 
+import {
+  AiFailureActions,
+  aiFailures,
+  aiSettingsHelp,
+  needsAiSettings,
+  providerRefusal
+} from '#client/lib/ai-failure.tsx';
+import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
+import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { AgentActivity, generationFailures } from '../agent-progress';
+import { AgentActivity } from '../agent-progress';
+import { shortsFailures } from './labels.ts';
 import {
   useRedrawShort,
   useShortPoster,
   useShortRequestControls,
   useShortVideo
 } from './shorts.queries.ts';
-import type { StopReason } from './slides.ts';
+import type { FeedStop } from './slides.ts';
 
 /** What a slide shows of its short, and how the feed is playing. */
 export type StageView = Readonly<{
@@ -36,49 +46,77 @@ export type StageView = Readonly<{
 }>;
 
 export function WritingStage({ request }: { request: ShortRequest }) {
+  return request.status === 'failed' ? (
+    <UnwrittenStage request={request} />
+  ) : (
+    <BeingWrittenStage request={request} />
+  );
+}
+
+/** A retry refused because of the AI provider says more than the failure it was meant to repair. */
+function UnwrittenStage({ request }: { request: ShortRequest }) {
   const { t } = useI18n();
   const { retry, discard } = useShortRequestControls();
+  const readiness = useAiReadiness('medium');
   const key = { requestId: request.id };
   const pending = retry.isPending || discard.isPending;
-  const failure = (retry.isError || discard.isError) && (
-    <ErrorState layout="inline" title={t('ActionError')} />
-  );
+  const refusal = providerRefusal(retry.error);
+  const kind = refusal ?? request.errorKind ?? 'internal';
+  const settingsOffered = readiness === 'setup' && needsAiSettings(kind);
 
-  if (request.status === 'failed')
-    return (
-      <ShortsNotice>
-        <ErrorState
-          layout="page"
-          title={t('ShortsWritingFailed')}
-          description={t(generationFailures[request.errorKind ?? 'internal'])}
-          action={
-            <>
-              <StageRetry label={t('Retry')} disabled={pending} onClick={() => retry.mutate(key)} />
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pending}
-                onClick={() => discard.mutate(key)}
-              >
-                {t('ShortsDiscard')}
-              </Button>
-            </>
-          }
-        />
-        <p>{request.topic}</p>
-        {failure}
-      </ShortsNotice>
-    );
+  return (
+    <ShortsNotice>
+      <ErrorState
+        layout="page"
+        title={t('ShortsWritingFailed')}
+        description={t(shortsFailures[kind])}
+        action={
+          <AiFailureActions
+            kind={kind}
+            retry={{
+              label: t('Retry'),
+              disabled: pending || readiness !== 'ready',
+              onClick: () => retry.mutate(key)
+            }}
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pending}
+              onClick={() => discard.mutate(key)}
+            >
+              {t('ShortsDiscard')}
+            </Button>
+          </AiFailureActions>
+        }
+      />
+      <p>{request.topic}</p>
+      {!settingsOffered && <AiReadinessNotice tier="medium" state={readiness} />}
+      {(discard.isError || (retry.isError && !refusal)) && (
+        <ErrorState layout="inline" title={t('ActionError')} />
+      )}
+    </ShortsNotice>
+  );
+}
+
+function BeingWrittenStage({ request }: { request: ShortRequest }) {
+  const { t } = useI18n();
+  const { discard } = useShortRequestControls();
 
   return (
     <ShortsNotice>
       <AgentActivity correlationId={request.id} label={t('ShortsWriting')} status="running" />
       <p>{request.topic}</p>
       <p>{t('ShortsEndless')}</p>
-      <Button variant="outline" size="sm" disabled={pending} onClick={() => discard.mutate(key)}>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={discard.isPending}
+        onClick={() => discard.mutate({ requestId: request.id })}
+      >
         {t('PracticeGenerationStopShort')}
       </Button>
-      {failure}
+      {discard.isError && <ErrorState layout="inline" title={t('ActionError')} />}
     </ShortsNotice>
   );
 }
@@ -124,22 +162,34 @@ export function UnloadedStage({
 
 export const stopTitles = {
   nothing_to_read: 'ShortsNothingToReadTitle',
-  error: 'ShortsMoreError'
-} as const satisfies Record<StopReason, string>;
+  error: 'ShortsMoreError',
+  not_ready: 'ShortsPausedTitle'
+} as const satisfies Record<FeedStop['reason'], string>;
 
 /** The end of a feed that cannot go on by itself, and what would let it. */
-export function StoppedStage({
-  reason,
-  retry
-}: Readonly<{ reason: StopReason; retry: () => void }>) {
+export function StoppedStage({ stop, retry }: Readonly<{ stop: FeedStop; retry: () => void }>) {
   const { t } = useI18n();
-  const title = t(stopTitles[reason]);
-  const action = <StageRetry label={t('Retry')} onClick={retry} />;
+  const title = t(stopTitles[stop.reason]);
 
-  if (reason === 'error')
+  if (stop.reason === 'error')
     return (
       <ShortsNotice>
-        <ErrorState layout="page" title={title} action={action} />
+        <ErrorState
+          layout="page"
+          title={title}
+          description={aiSettingsHelp(stop.kind) && t(aiFailures[stop.kind])}
+          action={
+            <AiFailureActions kind={stop.kind} retry={{ label: t('Retry'), onClick: retry }} />
+          }
+        />
+      </ShortsNotice>
+    );
+
+  if (stop.reason === 'not_ready')
+    return (
+      <ShortsNotice>
+        <StateMessage tone="empty" art="cards" title={title} body={t('ShortsEndless')} />
+        <AiReadinessNotice tier="medium" state={stop.readiness} />
       </ShortsNotice>
     );
 
@@ -150,7 +200,7 @@ export function StoppedStage({
         art="cards"
         title={title}
         body={t('ShortsNothingToReadBody')}
-        actions={action}
+        actions={<StageRetry label={t('Retry')} onClick={retry} />}
       />
     </ShortsNotice>
   );

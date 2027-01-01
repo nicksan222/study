@@ -1,5 +1,5 @@
 import { assistantAgentNames } from '@study/server/api';
-import type { ErrorKind, MessageId, Execution } from '@study/server/api';
+import type { MessageId, Execution } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAgentProgress } from '#client/features/agent-progress/index.tsx';
@@ -10,54 +10,46 @@ import { orpc } from '#client/lib/api/index.ts';
 export const isReplyRun = (run: { agentId: string }) =>
   run.agentId === assistantAgentNames.assistant || run.agentId === assistantAgentNames.notebook;
 
-/** Credentials and configuration need setup; provider faults are worth sending again as-is. */
-const failurePresentations: Partial<Record<ErrorKind, 'setup' | 'provider'>> = {
-  auth: 'setup',
-  config: 'setup',
-  transient: 'provider',
-  model_unavailable: 'provider',
-  rate_limited: 'provider'
-};
-
-/** Keeps cancellation, retry and live progress tied to the exact durable reply request. */
-export function useReply(requestId: string, messageId: MessageId) {
-  const readiness = useAiReadiness('smart');
+/** Live progress and the outcome of the exact durable reply request. */
+export function useReply(requestId: string) {
   const progress = useAgentProgress({ correlationId: requestId });
   const work = useQuery(
     orpc.workflows.executions.queryOptions({ input: { correlationId: requestId, limit: 1 } })
   );
-  const retry = useMutation(orpc.notes.reanswer.mutationOptions());
 
   return {
     run: progress.runs.findLast(isReplyRun),
     compacting: progress.runs.some(
       (run) => run.agentId === assistantAgentNames.compaction && run.status === 'running'
     ),
-    ...replyOutcome(work.data?.items[0]),
-    actionError: retry.isError || work.isError,
-    readiness,
-    retrying: retry.isPending,
-    retry: () => {
-      if (readiness === 'ready') void retry.mutateAsync({ messageId }).catch(() => {});
-    }
+    outcome: replyOutcome(work.data?.items[0]),
+    unreadable: work.isLoadingError,
+    reading: work.isFetching,
+    read: () => void work.refetch()
   };
 }
 
-/** A reply waiting on provider configuration resumes by itself once setup is fixed. */
-function replyOutcome(execution: Execution | undefined) {
-  if (!execution)
-    return { failed: false, waiting: false, stopped: false, failure: 'reply' as const };
-
-  const waiting = execution.status === 'suspended' && execution.configurationWaitReason !== null;
-  const stopped = execution.status === 'cancelled';
-  const kind = execution.failureKind;
+/** Asks for the same reply again once its model can answer. */
+export function useResend(messageId: MessageId) {
+  const readiness = useAiReadiness('smart');
+  const resend = useMutation(orpc.notes.reanswer.mutationOptions());
 
   return {
-    failed: waiting || stopped || execution.outcome === 'failure',
-    waiting,
-    stopped,
-    failure: waiting
-      ? ('setup' as const)
-      : ((kind && failurePresentations[kind]) ?? ('reply' as const))
+    error: resend.error,
+    disabled: resend.isPending || readiness !== 'ready',
+    send: () => void resend.mutateAsync({ messageId }).catch(() => {})
   };
+}
+
+/** Why a reply has nothing more to show. A parked reply resumes by itself once setup is fixed. */
+function replyOutcome(execution: Execution | undefined) {
+  if (execution?.status === 'suspended' && execution.configurationWaitReason)
+    return { state: 'parked', reason: execution.configurationWaitReason } as const;
+
+  if (execution?.status === 'cancelled') return { state: 'stopped' } as const;
+
+  if (execution?.outcome === 'failure')
+    return { state: 'failed', kind: execution.failureKind } as const;
+
+  return undefined;
 }

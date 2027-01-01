@@ -9,15 +9,16 @@ import {
 } from '@study/ui';
 import { useState } from 'react';
 
+import { aiFailures, needsAiSettings } from '#client/lib/ai-failure.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { runPurposeLabels } from './labels';
-import { AgentToolCall, PayloadDetail, elapsedSeconds } from './tool-call';
+import { AgentToolCall, PayloadDetail, elapsedSeconds, toolFailures } from './tool-call';
 import { settledAgentTool } from './tool-state';
 
 type Run = AgentProgress;
 
-type Node = { run: Run; index: number; children: Node[] };
+type Node = { run: Run; index: number; parked: boolean; children: Node[] };
 
 /** A listed step; top-level steps list their untooled sub-steps beside them, indented. */
 type Step = { node: Node; nested: boolean; inner: readonly Node[] };
@@ -29,14 +30,24 @@ type ExpansionState = {
 
 const labels = {
   running: 'workspace.state.running',
+  waiting: 'workspace.state.suspended',
   completed: 'AgentActivityStepComplete',
   failed: 'AgentActivityStepFailed',
   cancelled: 'AgentActivityStepCancelled'
 } as const;
 
+/** A step is itself a model request, so losing it is the provider's silence. */
+const runFailures = { ...toolFailures, transient: aiFailures.transient } as const;
+
 /** Missing parents are expected when persisted history reaches its retention limit. */
 function runTree(runs: readonly Run[]): Node[] {
-  const nodes = runs.map((run, index) => ({ run, index, children: [] as Node[] }));
+  const parked = parkedRuns(runs);
+  const nodes = runs.map((run, index) => ({
+    run,
+    index,
+    parked: parked.has(run.runId),
+    children: [] as Node[]
+  }));
   const byId = new Map(nodes.map((node) => [node.run.runId, node]));
   const roots: Node[] = [];
 
@@ -58,6 +69,25 @@ function runTree(runs: readonly Run[]): Node[] {
   }
 
   return roots;
+}
+
+/**
+ * The attempt whose refusal paused the work until the AI settings change, with the failed steps
+ * around it. The work did not fail: it goes on from there.
+ */
+function parkedRuns(runs: readonly Run[]): ReadonlySet<Run['runId']> {
+  const parked = new Set<Run['runId']>();
+  const byId = new Map(runs.map((run) => [run.runId, run]));
+  let run = runs.findLast(({ status }) => status === 'failed');
+
+  if (run?.executionStatus !== 'suspended' || !needsAiSettings(run.failureKind)) return parked;
+
+  while (run?.status === 'failed' && !parked.has(run.runId)) {
+    parked.add(run.runId);
+    run = run.trace?.parentRunId ? byId.get(run.trace.parentRunId) : undefined;
+  }
+
+  return parked;
 }
 
 function detachedChildren({ run, children }: Node) {
@@ -141,6 +171,7 @@ function RunStep({ step, expansion }: { step: Step; expansion: ExpansionState })
   const { t } = useI18n();
   const { node, nested, inner } = step;
   const { run, children, index } = node;
+  const status = node.parked ? 'waiting' : run.status;
   const trace = run.trace;
   const title = trace
     ? t(runPurposeLabels[trace.purpose])
@@ -149,7 +180,7 @@ function RunStep({ step, expansion }: { step: Step; expansion: ExpansionState })
 
   return (
     <RunSteps.Step value={run.runId} nested={nested}>
-      <RunSteps.Trigger title={title} status={run.status} statusLabel={t(labels[run.status])} />
+      <RunSteps.Trigger title={title} status={status} statusLabel={t(labels[status])} />
       <RunSteps.Details>
         <TraceCollapsible>
           <RunSteps.Facts>
@@ -225,11 +256,7 @@ function RunPayload({ run }: { run: Run }) {
     <>
       <PayloadDetail label={t('AssistantToolInput')} detail={trace?.input} />
       <PayloadDetail label={t('AssistantToolOutput')} detail={output} />
-      {run.failureKind && (
-        <ToolActivity.Note>
-          {t('AssistantToolErrorKind')}: <ToolActivity.Name>{run.failureKind}</ToolActivity.Name>
-        </ToolActivity.Note>
-      )}
+      {run.failureKind && <ToolActivity.Note>{t(runFailures[run.failureKind])}</ToolActivity.Note>}
     </>
   );
 }

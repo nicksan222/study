@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
-import { expect, test } from 'vite-plus/test';
+import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { UsageRepository } from './usage.repository.ts';
@@ -46,4 +47,28 @@ test('reports reconciled usage by provider and excludes rounds outside the reque
   } finally {
     await module.close();
   }
+});
+
+test('recording usage is not a configuration change, so it never wakes work waiting for one', async () => {
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()],
+    providers: [UsageRepository, UsageService, { provide: Clock, useValue: { now: () => 0 } }]
+  }).compile();
+
+  onTestFinished(() => module.close());
+  await module.init();
+  const database = module.get(DatabaseService);
+  const before = await database.revisions();
+
+  await module.get(UsageService).record({
+    runId: 'run',
+    agent: 'review',
+    model: 'model',
+    provider: 'chatgpt',
+    usage: { inputTokens: 100 }
+  });
+  const { scopes } = await database.revisions();
+
+  expect(scopes).not.toEqual(before.scopes);
+  expect([scopes.auth, scopes.settings]).toEqual([before.scopes.auth, before.scopes.settings]);
 });

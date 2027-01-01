@@ -2,7 +2,7 @@ import { BookIcon } from '@study/icons';
 import type { Project } from '@study/server/api';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, useMatches, useSearch, useParams } from '@tanstack/react-router';
+import { Outlet, useMatches, useRouter, useSearch, useParams } from '@tanstack/react-router';
 import type { ReactNode, Ref } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -11,10 +11,12 @@ import { WrittenExamProvider } from '#client/features/practice/index.ts';
 import { MaterialUploadProvider, useNoMaterials } from '#client/features/source-library/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { subjectListOptions } from '#client/features/subjects/subject-list.queries.ts';
+import { closeAiSettings, useAiSettingsOpen } from '#client/lib/ai-settings-dialog.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
+import { Page as SettingsPage } from '#client/pages/settings/page.tsx';
 
 import { DefaultContextMenu } from './default-context-menu';
 import { Sidebar } from './sidebar';
@@ -306,6 +308,28 @@ function useShellRoute() {
   };
 }
 
+/** Every AI notice and failure opens the same settings section without leaving its page. */
+function AiSettingsDialog({ project }: { project?: Project['id'] }) {
+  const { history } = useRouter();
+  const open = useAiSettingsOpen();
+
+  // On a phone the dialog covers the page, so going back under it would look like nothing
+  // happened. Pages that move on by themselves leave it open.
+  useEffect(
+    () =>
+      open
+        ? history.subscribe(({ action }) => {
+            if (['BACK', 'FORWARD', 'GO'].includes(action.type)) closeAiSettings();
+          })
+        : undefined,
+    [history, open]
+  );
+
+  return open ? (
+    <SettingsPage initialSection="models" workspaceProject={project} onClose={closeAiSettings} />
+  ) : null;
+}
+
 function ShellContent() {
   const { t } = useI18n();
   const { metadata, header, pathname, workspaceHeader } = useShellRoute();
@@ -376,6 +400,7 @@ function ShellContent() {
             </SidebarUI.Main>
           </SidebarUI.Frame>
         </DefaultContextMenu>
+        <AiSettingsDialog project={project} />
       </MaterialUploadProvider>
     </NewSubjectContext>
   );

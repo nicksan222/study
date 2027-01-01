@@ -324,7 +324,6 @@ export const italian = Object.freeze({
   AssistantToolDone: 'Completata',
   AssistantToolError: 'Non riuscita',
   AssistantToolCancelled: 'Interrotta',
-  AssistantToolErrorKind: 'Tipo di errore',
   AssistantToolElapsed: '{seconds} s',
   AssistantToolSetting: '{field} {to}',
   AssistantToolSettingChange: '{field} {from} → {to}',
@@ -392,8 +391,20 @@ export const italian = Object.freeze({
   AssistantEmptyDescription:
     'Fai una domanda o condividi ciò su cui stai lavorando. La conversazione viene salvata su questo dispositivo.',
   AiReadinessChecking: 'Verifica del provider IA…',
-  AiReadinessUnavailable: 'Impossibile leggere le impostazioni del provider IA. Riprova tra poco.',
-  AiReadinessSetup: 'Collega un provider IA per continuare.',
+  AiReadinessUnavailable: 'Impossibile verificare le impostazioni del provider IA.',
+  AiReadinessSetup: 'Configura un provider IA nelle Impostazioni per usare questa funzione.',
+  AiReadinessPlanOff:
+    'L’uso del piano è disattivato. Consentilo nelle Impostazioni per usare questa funzione.',
+  AiReadinessExpired: 'L’accesso al provider IA è scaduto. Accedi di nuovo nelle Impostazioni.',
+  AiReadinessModelMissing: 'Scegli un modello IA nelle Impostazioni per usare questa funzione.',
+  AiFailureAuth:
+    'Study non può usare il provider IA. Controlla il collegamento nelle Impostazioni.',
+  AiFailureConfig: 'Il provider o il modello IA richiede attenzione nelle Impostazioni.',
+  AiFailureModelUnavailable:
+    'Il modello scelto non è disponibile. Scegline un altro nelle Impostazioni.',
+  AiFailureRateLimited:
+    'Il provider IA ha raggiunto il limite per ora. Riprova più tardi o cambia provider nelle Impostazioni.',
+  AiFailureTransient: 'Il provider IA non ha risposto. Riprova.',
   AiReadinessOpenSettings: 'Apri Impostazioni',
   AiReadinessConnectShort: 'Collega IA',
   AssistantThinking: 'Sto pensando…',
@@ -406,7 +417,8 @@ export const italian = Object.freeze({
   AssistantStopped: 'Risposta interrotta.',
   AssistantActionFailed: 'Impossibile completare l’azione. Riprova.',
   AssistantStop: 'Interrompi risposta',
-  AssistantLoadFailed: 'Impossibile caricare o inviare la conversazione. La bozza è ancora qui.',
+  AssistantLoadFailed: 'Impossibile caricare la conversazione. La bozza è ancora qui.',
+  AssistantChatsLoadFailed: 'Impossibile caricare le chat.',
   AssistantChatKind: 'Chat',
   AssistantChats: 'Chat',
   AssistantDetails: 'Dettagli',
@@ -415,24 +427,20 @@ export const italian = Object.freeze({
   AssistantDeleteChat: 'Elimina chat',
   AssistantContext: 'Contesto',
   AssistantOpening: 'Apertura di “{title}”…',
-  AssistantSetupTitle: 'Collega un provider IA per ricevere una risposta',
+  AssistantSetupTitle: 'La risposta è in attesa',
   AssistantSetupDescription:
-    'Il tuo messaggio è stato conservato. Aggiungi un provider in Impostazioni → Modelli IA, poi invialo di nuovo.',
-  AssistantSetupWaitingDescription:
-    'Il tuo messaggio è stato conservato. Aggiungi un provider in Impostazioni → Modelli IA e la risposta riprenderà.',
-  AssistantProviderFailedDescription:
-    'Il provider ha smesso di rispondere. Il tuo messaggio è stato conservato, quindi puoi inviarlo di nuovo.',
-  AssistantOpenSettings: 'Apri impostazioni',
+    'Il tuo messaggio è stato conservato e la risposta riprenderà da sola appena risolto il problema.',
+  AssistantMessageKept: 'Il tuo messaggio è stato conservato.',
+  AssistantReplyUnreadable: 'Impossibile verificare questa risposta',
+  AssistantSendFailed: 'Il messaggio non è stato inviato',
+  AssistantSendFailedDescription: 'La bozza è ancora qui, quindi puoi inviarla di nuovo.',
+  AssistantDraftKept: 'La bozza è ancora qui.',
   AssistantToolErrorLabel: 'Errore',
-  AssistantToolFailedAuth: 'Serve l’accesso prima di poterla eseguire.',
   AssistantToolFailedCancelled: 'Questa azione è stata interrotta.',
-  AssistantToolFailedConfig: 'Un’impostazione richiede attenzione prima di poterla eseguire.',
   AssistantToolFailedInternal: 'Qualcosa è andato storto durante questa azione.',
   AssistantToolFailedInvalidInput: 'La richiesta non corrisponde a ciò che questa azione accetta.',
-  AssistantToolFailedModelUnavailable: 'Il modello non è disponibile al momento.',
   AssistantToolFailedNotEnough: 'Non c’è ancora abbastanza materiale.',
   AssistantToolFailedNotFound: 'Elemento non trovato.',
-  AssistantToolFailedRateLimited: 'Troppe richieste. Riprova tra poco.',
   AssistantToolFailedTransient: 'L’azione non è stata completata. Riprova.',
   AssistantToolFailedUnsupported: 'Non è ancora supportato.',
   AssistantSuggestDueTitle: 'Cosa c’è da ripassare oggi?',
@@ -485,9 +493,12 @@ export const italian = Object.freeze({
   AgentRulesUseDefault: 'Usa predefinite',
   AgentRulesSaveFailed: 'Impossibile salvare le istruzioni. Le modifiche sono ancora qui. Riprova.',
   AgentRulesLoadFailed: 'Impossibile caricare le istruzioni personalizzate. Riprova.',
+  NoteAnswerFailed: 'Non è stato possibile scrivere la risposta',
+  NoteImproveFailed: 'Non è stato possibile migliorare la nota',
+  NoteSummarizeFailed: 'Non è stato possibile riassumere la nota',
+  NoteInstructionFailed: 'Non è stato possibile riscrivere la nota',
   NoteConversionFailed: 'Conversione del testo non riuscita',
-  NoteConversionFailedHelp:
-    'La nota originale è conservata. Riprova la conversione salvata o elimina il tentativo non riuscito.',
+  NoteConversionFailedHelp: 'La nota originale è conservata.',
   NoteDiscardConversion: 'Elimina conversione',
   ConversionChatGpt: 'Conversione testo con IA',
   NoteConvertText: 'Converti in testo',
@@ -534,6 +545,7 @@ export const italian = Object.freeze({
   PracticeStudyNotesInstructionLimit:
     'Riduci le istruzioni a 10.000 caratteri per generare gli appunti.',
   PracticeStudyNotesGenerating: 'Generazione degli appunti…',
+  PracticeStudyNotesError: 'Impossibile generare gli appunti.',
   PracticeStudyNotesFailed: 'Impossibile generare gli appunti. Puoi riprovare con le stesse fonti.',
   PracticeStudyNotesEvidenceLimit: 'Seleziona meno fonti o note più brevi e riprova.',
   PracticeStudyNotesActivity: 'Attività di generazione',
@@ -551,7 +563,7 @@ export const italian = Object.freeze({
   QuizDifficultyBalanced: 'Bilanciata',
   QuizDifficultyChallenging: 'Impegnativa',
   QuizGenerating: 'Generazione degli esercizi…',
-  QuizGenerateError: 'Impossibile generare gli esercizi. Controlla la connessione e riprova.',
+  QuizGenerateError: 'Impossibile generare gli esercizi.',
   QuizGenerateReady: 'Gli esercizi sono pronti.',
   Assistant: 'Assistente',
   StudyChatMessage: 'Messaggio',
@@ -625,6 +637,7 @@ export const italian = Object.freeze({
   SidebarGenerating: 'Generazione pagine',
   SidebarProcessing: 'Lettura allegati',
   SidebarWriting: 'Scrittura',
+  SidebarAiSettings: 'Controlla impostazioni IA',
   SidebarGeneratedPages: 'Pagine generate',
   SidebarCompactNavigation: 'Navigazione compatta',
   SidebarCompactNavigationHelp:
@@ -640,6 +653,8 @@ export const italian = Object.freeze({
   WorkspaceAiTitle: 'Assistenza alla scrittura',
   WorkspaceAiDescription:
     'Preferenze per risposte e titoli delle note. Puoi comunque cambiare il livello di dettaglio per ogni richiesta.',
+  WorkspaceAiNeedsProvider:
+    'Le risposte e i titoli automatici e la conversione con l’IA funzionano solo quando un provider IA è pronto.',
   WorkspaceAiDetail: 'Dettaglio delle risposte',
   WorkspaceAiDetailHelp:
     'Scegli quanto dettaglio includere quando una richiesta non specifica una preferenza.',
@@ -696,9 +711,10 @@ export const italian = Object.freeze({
   PracticeGenerationFailedStatus: 'Non riuscita',
   PracticeGenerationRetryStatus: 'Tentativo da confermare',
   PracticeGenerationStopStatus: 'Arresto non riuscito',
+  PracticeGenerationDismissStatus: 'Rimozione non riuscita',
   PracticeGenerationFailed: 'Generazione non riuscita',
-  PracticeGenerationFailedDescription:
-    'I tuoi contenuti sono conservati. Riprova la generazione o rimuovila.',
+  PracticeGenerationRetryRefused: 'Il nuovo tentativo non è partito.',
+  PracticeGenerationDismissError: 'Non è stato possibile rimuovere la generazione. Riprova.',
   PracticeGenerationDetailsTitle: '{title} · {kind}',
   PracticeGenerationKindFlashcards: 'flashcard',
   PracticeGenerationKindQuiz: 'quiz',
@@ -706,24 +722,18 @@ export const italian = Object.freeze({
   PracticeGenerationDismiss: 'Rimuovi',
   PracticeGenerationFailedFlashcards: 'Queste flashcard non sono state create',
   PracticeGenerationFailedQuiz: 'Questo quiz non è stato creato',
-  PracticeGenerationFailureAuth: 'L’accesso a ChatGPT va rinnovato.',
   PracticeGenerationFailureCancelled: 'La generazione è stata interrotta.',
-  PracticeGenerationFailureConfig: 'Un’impostazione del modello richiede attenzione.',
   PracticeGenerationFailureInternal:
     'Qualcosa è andato storto durante la scrittura degli esercizi.',
   PracticeGenerationFailureInvalidInput:
     'La risposta del modello non può essere trasformata in esercizi.',
-  PracticeGenerationFailureModelUnavailable: 'Il modello non è disponibile al momento.',
   PracticeGenerationFailureNotEnough:
-    'Le tue fonti non contengono abbastanza materiale per questi esercizi.',
+    'Da queste fonti non sono usciti abbastanza esercizi nuovi. Scegli altre fonti o chiedi meno elementi.',
   PracticeGenerationFailureNotFound: 'Una delle tue fonti non è più disponibile.',
-  PracticeGenerationFailureRateLimited: 'Il tuo piano ChatGPT ha raggiunto il limite per ora.',
-  PracticeGenerationFailureTransient: 'Il modello ha smesso di rispondere durante la scrittura.',
   PracticeGenerationFailureUnsupported:
     'Questi esercizi non si possono ancora creare da queste fonti.',
   PracticeGenerationFailedKept:
     'Fonti e impostazioni sono conservate, quindi un nuovo tentativo riparte dalla stessa configurazione.',
-  PracticeGenerationKeptSources: '{sources} e le tue impostazioni sono conservate',
   PracticeGenerationOpening: 'Apertura della generazione…',
   PracticeGenerationUnavailable: 'Questa generazione non è più disponibile',
   PracticeGenerationUnavailableBody:
@@ -749,11 +759,12 @@ export const italian = Object.freeze({
   NoteWorkReply: 'Scrittura del testo',
   NoteWorkAttachment: 'Lettura allegato',
   NoteWorkTitle: 'Assegnazione titolo',
+  NoteWorkStopped: 'Interrotto',
   NoteWorkStopping: 'Interruzione…',
   NoteWorkRunning: 'In corso',
-  NoteWaitAuth: 'Accedi per continuare questa attività.',
-  NoteWaitConfig: 'Aggiorna le impostazioni IA per continuare questa attività.',
-  NoteWaitModel: 'Scegli un modello disponibile per continuare questa attività.',
+  NoteWaitAuth: 'In pausa finché il provider IA non è collegato.',
+  NoteWaitConfig: 'In pausa finché non configuri provider e modello IA.',
+  NoteWaitModel: 'In pausa perché il modello scelto non è disponibile. Scegline un altro.',
   NoteWorkWaiting: 'In attesa',
   NoteWorkAttention: 'Richiede attenzione',
   NoteWorkStop: 'Interrompi {title}',
@@ -984,7 +995,6 @@ export const italian = Object.freeze({
   DataScopeprunedVersions: 'Versioni rimosse',
   NoteUploading: 'Caricamento…',
   NoteItemActions: 'Azioni sul messaggio',
-  NoteAiAvailability: 'Disponibilità IA',
   NoteEditHelp: 'Modifica questo appunto, poi salva quando sei pronto.',
   NoteActivateHelp: 'Rendi attuale questa versione salvata. Le altre versioni restano disponibili.',
   AuthoredPageDelete: 'Rimuovi il contenuto della pagina',
@@ -1147,7 +1157,10 @@ export const italian = Object.freeze({
   SourceDeleteFailed:
     'Impossibile eliminare la fonte. Controlla gli utilizzi attuali prima di riprovare.',
   SourceExtractionUnsupported: 'L’ultima estrazione non è riuscita a leggere questo formato.',
-  SourceExtractionFailed: 'Estrazione non riuscita. Il file originale è ancora disponibile.',
+  SourceExtractionFailed:
+    'Non è stato possibile estrarre il testo. Il file originale è ancora disponibile.',
+  SourceExtractionModelRejected:
+    'Il modello scelto non può leggere questo file. Scegline un altro nelle Impostazioni, poi riprova.',
   SourceDeletedNotice: 'Fonte eliminata.',
   PageEditCopy: 'Modifica una copia',
   PageConflict:
@@ -1306,12 +1319,12 @@ export const italian = Object.freeze({
   NoteAskRetryHelp:
     'Il nuovo tentativo usa l’appunto inviato e la stessa revisione della selezione. La bozza più recente resta separata.',
   NoteReviewedHistory: 'Ho controllato il quaderno; conserva la bozza',
-  NoteAuthError:
-    'Controlla la connessione o la chiave API del provider selezionato nelle Impostazioni, poi riprova. La bozza è conservata.',
+  NoteWorkFailed:
+    'Qualcosa è andato storto durante l’operazione. I tuoi appunti non sono cambiati.',
   NoteConflict:
     'La richiesta non corrisponde più allo stato salvato. Le modifiche sono conservate; controlla la selezione prima di inviare di nuovo.',
   NoteRequestError:
-    'Non è stato possibile confermare la richiesta. La bozza è conservata. Ritenta solo la stessa richiesta inviata o aggiornane lo stato.',
+    'Non siamo riusciti a confermare questa modifica. Quello che hai scritto non è andato perso. Riprova o aggiorna per controllare se è andata a buon fine.',
   NoteThinking: 'Sto pensando…',
   NotePending: 'Richiesta accettata; in attesa del risultato.',
   NoteInstructions: 'Istruzioni (facoltative)',
@@ -1401,12 +1414,17 @@ export const italian = Object.freeze({
   MaterialExtractionRunning: 'Estrazione in corso',
   MaterialCorrectionRunning: 'Salvataggio della correzione',
   MaterialExtractionSuspended: 'Estrazione in pausa',
+  MaterialExtractionWaitAuth:
+    'L’estrazione del testo è in pausa finché il provider IA non è collegato.',
+  MaterialExtractionWaitConfig:
+    'L’estrazione del testo è in pausa finché non configuri provider e modello IA.',
+  MaterialExtractionWaitModel:
+    'L’estrazione del testo è in pausa perché il modello scelto non è disponibile. Scegline un altro.',
   MaterialExtractionCancelling: 'Annullamento dell’estrazione in corso',
   MaterialExtractionCancelled: 'Estrazione annullata',
   MaterialExtractionComplete: 'Estrazione completata',
   MaterialOriginalOnly: 'Senza testo estratto',
   UploadedMaterialsFailed: 'Estrazione non riuscita',
-  UploadedMaterialsWaiting: 'Richiede attenzione',
   UploadedMaterialsReady: 'Pronto',
   UploadedMaterialsRetry: 'Riprova estrazione',
   UploadedMaterialsRetryFailed: 'Impossibile riavviare l’estrazione. Riprova.',
@@ -1491,6 +1509,13 @@ export const italian = Object.freeze({
   AiSettingsPlanDescription:
     'Collega il tuo account ChatGPT per eseguire le attività IA con il tuo piano.',
   AiSettingsConnected: 'Collegato',
+  AiSettingsPlanOff: 'Uso del piano disattivato',
+  AiSettingsPlanOffDescription:
+    'Hai effettuato l’accesso, ma l’uso del piano è disattivato e le attività IA non possono partire. Consenti l’uso del piano per eseguirle con il tuo piano ChatGPT.',
+  AiSettingsAllowPlan: 'Consenti l’uso del piano',
+  AiSettingsExpired: 'Accesso scaduto',
+  AiSettingsExpiredDescription:
+    'Il tuo accesso è scaduto. Accedi di nuovo per eseguire le attività IA.',
   AiSettingsOpenRouterAccount: 'OpenRouter (account)',
   AiSettingsOpenRouterDescription:
     'I modelli gratuiti rispettano i limiti del tuo account. Quelli a pagamento usano i tuoi crediti OpenRouter.',
@@ -1514,7 +1539,7 @@ export const italian = Object.freeze({
     'Impossibile aggiornare le impostazioni IA. Riprova per verificare la connessione.',
   AiSettingsProvider: 'Provider',
   AiSettingsCredentialsIntro:
-    'Collega un account o salva una chiave API per scegliere tra i suoi modelli.',
+    'Collega un account, oppure salva una chiave API e scegli i suoi modelli per ogni attività.',
   AiSettingsApiProvidersDescription:
     'Facoltativo: usa le tue chiavi API. Le richieste sono fatturate dal provider selezionato. Le chiavi restano nel database locale e sono escluse dai backup.',
   AiSettingsProviderBrand: '{provider}',
@@ -1528,6 +1553,15 @@ export const italian = Object.freeze({
   AiModelIntro: 'Scegli quale modello usa Study per ogni tipo di attività.',
   AiModelPickerTitle: 'Scegli i tuoi modelli',
   AiModelNone: 'Nessun modello scelto',
+  AiModelNoneWarning: 'Scegli un modello per eseguire queste attività.',
+  AiModelChoose: 'Scegli i modelli',
+  AiModelKeyUnused:
+    '{provider} è collegato, ma nessuna attività lo usa ancora. Scegli i suoi modelli per iniziare.',
+  AiModelTasksBlocked: 'Alcune attività non possono ancora partire. Scegli un modello per ognuna.',
+  AiModelPlanOff: 'L’uso del piano è disattivato',
+  AiModelPlanOffDescription: 'Consenti l’uso del piano qui sopra o collega un altro provider.',
+  AiModelExpired: 'L’accesso a {provider} è scaduto',
+  AiModelExpiredDescription: 'Accedi di nuovo qui sopra o collega un altro provider.',
   AiModelDisconnected: '{provider} non è collegato.',
   AiModelInUseTiny: 'In uso per le attività rapide',
   AiModelInUseMedium: 'In uso per le attività quotidiane',
@@ -1741,8 +1775,9 @@ export const italian = Object.freeze({
   SidebarPracticeEmpty: 'Non ci sono ancora flashcard o quiz.',
   DeleteNote: 'Elimina nota',
   RegenerateTitle: 'Rigenera il titolo con l’IA',
-  TitleGenerationError:
-    'Impossibile generare il titolo. Controlla le impostazioni del modello linguistico e riprova.',
+  RegenerateTitlePaused: 'Titolo in pausa: apri le Impostazioni',
+  TitleGenerationFailed: 'Non è stato possibile generare il titolo',
+  TitleGenerationError: 'Il titolo attuale non è cambiato. Riprova.',
   JumpToLatest: 'Vai in fondo',
   SendMessage: 'Invia messaggio',
   AnswerSources: 'Fonti',
@@ -1804,23 +1839,20 @@ export const italian = Object.freeze({
   PracticeGenerateBackground: 'Da {sources} · procede in background, puoi continuare a studiare',
   WrittenExam: 'Interrogazione scritta',
   WrittenExamHelp: 'Discuti un concetto con un professore',
-  WrittenExamChatGptSetup:
-    'Accedi a ChatGPT e attiva «Consenti l’uso del mio piano» nelle Impostazioni per usare l’interrogazione scritta.',
   WrittenExamTopic: 'Argomento (facoltativo)',
   WrittenExamTopicHint: 'Lascia vuoto per partire dalle pagine',
   WrittenExamStart: 'Inizia interrogazione',
   WrittenExamStarting: 'Preparazione della prima domanda…',
   WrittenExamUnsupported:
     'Le pagine selezionate non trattano questo argomento. Scegli un altro argomento o altre pagine.',
-  WrittenExamStartError:
-    'Impossibile avviare l’interrogazione. Controlla le pagine selezionate e riprova.',
+  WrittenExamStartError: 'Impossibile avviare l’interrogazione.',
   WrittenExamHint: 'Chiedi un indizio',
   WrittenExamHintRequest: 'Posso avere un indizio?',
   WrittenExamComposer: 'Spiegalo con parole tue…',
   WrittenExamExaminer: 'Professore',
   WrittenExamConversation: 'Conversazione dell’interrogazione',
   WrittenExamThinking: 'Il professore sta pensando…',
-  WrittenExamTurnError: 'Il professore non è riuscito a rispondere. Riprova.',
+  WrittenExamTurnError: 'Il professore non è riuscito a rispondere.',
   WrittenExamSourceUnavailable:
     'Una pagina selezionata non è disponibile. Ripristinala e riprova, oppure avvia una nuova interrogazione con altre pagine.',
   WrittenExamHistory: 'Rileggi la conversazione',
@@ -1939,6 +1971,13 @@ export const italian = Object.freeze({
   PracticeTryAgain: 'Riprova il quiz',
   PracticeScore: 'punteggio complessivo',
   PracticeUngraded: 'In attesa di valutazione',
+  PracticeNotGraded: 'Senza valutazione',
+  PracticeGradingPaused: 'Valutazione in pausa',
+  PracticeGradingFailed: 'La valutazione non è stata completata.',
+  PracticeGradingRateLimited:
+    'Il provider IA ha raggiunto il limite per ora. Attendi che si azzeri o cambia provider nelle Impostazioni.',
+  PracticeGradingTransient: 'Il provider IA non ha risposto.',
+  PracticeGradingRetake: 'Ripeti il quiz per ricevere un riscontro.',
   PracticeUnanswered: 'Senza risposta',
   PracticeRateHint: 'Quanto bene ricordavi la risposta?',
   PracticeRecallHint: 'Pensa alla risposta, poi scoprila. Premi Spazio per girare la scheda.',
@@ -2116,7 +2155,7 @@ export const italian = Object.freeze({
   ShortsCreate: 'Crea short',
   ShortsCreateHelp: 'Scegli argomento, stile e fonti degli short.',
   ShortsEndless:
-    'I nuovi short vengono creati da tutta la materia mentre scorri, usando il piano IA collegato.',
+    'I nuovi short vengono creati da tutta la materia mentre scorri, usando il provider IA collegato.',
   ShortsEmptyTitle: 'Studia mentre scorri',
   ShortsEmptyBody:
     "Dai un argomento a Study: scriverà e disegnerà brevi video, un'idea per ciascuno. Aggiungi fonti o appunti su cui basarli.",
@@ -2144,7 +2183,7 @@ export const italian = Object.freeze({
   ShortsSequencePictureTour: 'Percorso tra le mie immagini',
   ShortsSilent:
     "Questi short avranno i sottotitoli ma non la voce. La voce è disponibile nell'app desktop, in Impostazioni, Voce.",
-  ShortsStartError: 'Impossibile avviare la creazione degli short. Riprova.',
+  ShortsStartError: 'Impossibile avviare la creazione degli short.',
   ShortsPrevious: 'Short precedente',
   ShortsNext: 'Short successivo',
   ShortsPlay: 'Riproduci',
@@ -2156,6 +2195,10 @@ export const italian = Object.freeze({
   ShortsPart: 'Parte {part} di {parts}',
   ShortsWriting: 'Scrittura degli short',
   ShortsWritingFailed: 'Impossibile scrivere questi short',
+  ShortsFailureInternal: 'Qualcosa è andato storto durante la scrittura di questi short.',
+  ShortsFailureInvalidInput: 'La risposta del modello non può essere trasformata in short.',
+  ShortsFailureNotEnough: 'Non c’è abbastanza materiale per questi short.',
+  ShortsFailureUnsupported: 'Questi short non si possono ancora creare da queste fonti.',
   ShortsDrawing: 'Disegno dello short',
   ShortsDrawingBody: 'Potrai guardarlo qui appena sarà pronto. Intanto puoi continuare a scorrere.',
   ShortsDrawingFailed: 'Impossibile disegnare questo short',
@@ -2168,6 +2211,7 @@ export const italian = Object.freeze({
   ShortsNewerError: 'Impossibile caricare gli short successivi',
   ShortsMoreTopic: 'Altro dalle tue fonti',
   ShortsMoreError: 'Impossibile richiedere altri short',
+  ShortsPausedTitle: 'I nuovi short sono in pausa',
   ShortsNothingToReadTitle: 'Non c’è altro da cui creare short',
   ShortsNothingToReadBody:
     'Questa materia non ha fonti né pagine con testo. Aggiungi del materiale e i prossimi short partiranno da lì.',

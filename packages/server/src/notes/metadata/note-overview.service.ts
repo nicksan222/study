@@ -53,7 +53,7 @@ export class NoteOverviewService {
         (await this.repository.summaries(tx)).map(({ text, ...row }) => ({
           ...row,
           excerpt: text === null ? null : noteExcerpt(text),
-          running: row.activity !== 'idle'
+          running: row.activity !== 'idle' && row.activity !== 'waiting'
         }))
       )
     };

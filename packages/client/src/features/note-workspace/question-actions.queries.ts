@@ -2,16 +2,18 @@ import { isRetryable } from '@study/server/api';
 import type { VersionId, ChatMessage, Execution } from '@study/server/api';
 import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 
-import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
+
+import { useModelRequest } from './model-request';
+import { workStopped } from './work-state';
 
 /** Shares version-bound question mutations and polls only active answer executions. */
 export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
-  const readiness = useAiReadiness('medium');
+  const { readiness, request } = useModelRequest('medium');
   const target = { messageId: message.id, expectedActiveVersionId: versionId };
   const answerOperation = useMutation(orpc.notes.answerQuestion.mutationOptions());
   const markOperation = useMutation(orpc.notes.setMessageKind.mutationOptions());
-  const restoreOperation = useMutation(orpc.notes.setItemArchived.mutationOptions());
+  const restore = useAnswerRestore(message);
   const answer = {
     ...answerOperation,
     mutate: () => {
@@ -25,42 +27,26 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
       markOperation.mutate({ ...target, kind });
     }
   };
-  const restore = {
-    ...restoreOperation,
-    mutate: () => {
-      const id = message.question?.answerMessageId;
-
-      if (id)
-        restoreOperation.mutate({
-          noteId: message.noteId,
-          target: { kind: 'message', id },
-          archived: false
-        });
-    }
-  };
   const state = questionActionState(
     message,
     versionId,
     [answer, mark, restore].some((action) => action.isPending)
   );
-  const requestId = state.question?.answerRequestId;
-  const executionPage = useQuery(
-    orpc.workflows.executions.queryOptions({
-      input: requestId ? { correlationId: requestId, limit: 30 } : skipToken
-    })
-  );
-  const execution = { ...executionPage, data: executionPage.data?.items[0] };
+  const execution = useAnswerExecution(state.question?.answerRequestId);
   const canRetry = answerExecutionRetryable(execution.data);
   const answerState = questionAnswerState(message, state.question, canRetry);
   const blocked = state.blocked || answerState.answering;
   const error = [answer.error, mark.error, restore.error].find((value) => value != null);
-  const submitAnswer = () => {
-    if (readiness !== 'ready') return;
-
+  const submitAnswer = request(() => {
     mark.reset();
     restore.reset();
     answer.mutate();
-  };
+  });
+  const submitMark = request(() => {
+    answer.reset();
+    restore.reset();
+    mark.mutate(state.isQuestion ? 'note' : 'question');
+  }, !state.isQuestion);
   const retryNeedsAi = questionRetryNeedsAi(answer, mark);
   const retry = questionErrorRetryable(blocked || (retryNeedsAi && readiness !== 'ready'), error)
     ? () => retryQuestionAction({ answer, mark, restore })
@@ -78,15 +64,41 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
     ...answerState,
     error,
     submitAnswer,
-    submitMark: () => {
-      if (!state.isQuestion && readiness !== 'ready') return;
-
-      answer.reset();
-      restore.reset();
-      mark.mutate(state.isQuestion ? 'note' : 'question');
-    },
+    submitMark,
+    failure: state.isQuestion ? answerExecutionFailure(execution.data) : undefined,
+    stopped: state.isQuestion && workStopped(execution.data),
     retry
   };
+}
+
+/** Brings back the archived answer of a question. */
+function useAnswerRestore(message: ChatMessage) {
+  const operation = useMutation(orpc.notes.setItemArchived.mutationOptions());
+
+  return {
+    ...operation,
+    mutate: () => {
+      const id = message.question?.answerMessageId;
+
+      if (id)
+        operation.mutate({
+          noteId: message.noteId,
+          target: { kind: 'message', id },
+          archived: false
+        });
+    }
+  };
+}
+
+/** The latest execution that writes the requested answer. */
+function useAnswerExecution(requestId: string | null | undefined) {
+  const page = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input: requestId ? { correlationId: requestId, limit: 30 } : skipToken
+    })
+  );
+
+  return { ...page, data: page.data?.items[0] };
 }
 
 function questionAnswerTarget(message: ChatMessage, versionId: VersionId) {
@@ -108,7 +120,9 @@ function questionAnswerState(
   const answering =
     inPlaceAnswer && !!answerVersion && answerVersion.status !== 'complete' && !canRetry;
 
-  return { answerVersion, inPlaceAnswer, answering };
+  const needsAnswer = question?.kind === 'question' && (canRetry || !question.answerMessageId);
+
+  return { answerVersion, inPlaceAnswer, answering, needsAnswer };
 }
 
 /** Retries the failed operation with its original version and classification intent. */
@@ -147,6 +161,10 @@ function questionRetryNeedsAi(
   mark: { error: unknown; variables?: 'note' | 'question' }
 ) {
   return !!answer.error || (!!mark.error && mark.variables === 'question');
+}
+
+function answerExecutionFailure(execution: Execution | undefined) {
+  return execution?.outcome === 'failure' ? { kind: execution.failureKind } : undefined;
 }
 
 function answerExecutionRetryable(execution: Execution | undefined) {

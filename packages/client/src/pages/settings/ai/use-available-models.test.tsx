@@ -8,7 +8,7 @@ import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import { useAvailableModels } from './use-available-models.ts';
 
 const configuration: AiConfiguration = {
-  status: { signedIn: true, email: null, sharing: false, provider: 'huggingface' },
+  status: { signedIn: true, email: null, sharing: true, provider: 'huggingface' },
   providers: [
     { id: 'groq', name: 'Groq', configured: true },
     { id: 'mistral', name: 'Mistral', configured: false },

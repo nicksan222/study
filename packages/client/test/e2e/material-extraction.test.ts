@@ -36,6 +36,11 @@ function extractionReader({
   const details = text.getByRole('region', { name: copy.MaterialExtractionHeading, exact: true });
   const time = text.locator('time');
 
+  const rowLabels: Record<string, string | undefined> = {
+    complete: copy.MaterialExtractionReadyForAi,
+    waiting: copy.SidebarAiSettings
+  };
+
   // The side card names the extraction state; its extracted-text dialog explains it.
   async function open() {
     await status.getByRole('button', { name: copy.MaterialExtractedTextOpen, exact: true }).click();
@@ -51,9 +56,7 @@ function extractionReader({
     await expect(status).toHaveAttribute('data-material-extraction-status', state, {
       timeout: state === 'failed' ? 15_000 : undefined
     });
-    await expect(status).toHaveText(
-      state === 'complete' ? copy.MaterialExtractionReadyForAi : label
-    );
+    await expect(status).toHaveText(rowLabels[state] ?? label);
     // The open dialog hides the page behind it, so its own copy is checked from here on.
     await open();
 
@@ -260,7 +263,7 @@ test('Materials show provider wait and cancelled extraction', async ({
   });
 
   await page.goto(`/projects/${project.id}/sources/${source.id}?fromUploads=1`);
-  await check('waiting', copy.NoteWaitAuth, { name: 'provider-wait', id: source.id });
+  await check('waiting', copy.MaterialExtractionWaitAuth, { name: 'provider-wait', id: source.id });
 
   const observations = await client.sources.create({
     name: 'observations.txt',
@@ -272,7 +275,7 @@ test('Materials show provider wait and cancelled extraction', async ({
   await library.getByRole('link', { name: observations.name, exact: false }).press('Enter');
   await check('complete', copy.MaterialExtractionComplete);
   await library.getByRole('link', { name: source.name, exact: false }).press('Enter');
-  await check('waiting', copy.NoteWaitAuth);
+  await check('waiting', copy.MaterialExtractionWaitAuth);
   const processing = await client.sources.sourceProcessing({ id: source.id });
 
   if (!processing.requestId) throw new Error('Waiting scan has no processing request');

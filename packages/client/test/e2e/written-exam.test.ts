@@ -80,7 +80,7 @@ async function checkSetupKeyboard(
 ) {
   const copy = catalogs.italian;
   const topic = setup.getByRole('textbox', { name: copy.WrittenExamTopic });
-  const retry = setup.getByRole('button', { name: copy.Retry });
+  const failure = setup.getByText(copy.WrittenExamStartError);
   const begin = setup.getByRole('button', { name: copy.WrittenExamStart });
 
   await topic.focus();
@@ -88,8 +88,8 @@ async function checkSetupKeyboard(
   await expect(setup).toHaveCSS('height', '180px');
   await begin.scrollIntoViewIfNeeded();
   await expect(begin).toBeInViewport();
-  await retry.scrollIntoViewIfNeeded();
-  await expect(retry).toBeInViewport();
+  await failure.scrollIntoViewIfNeeded();
+  await expect(failure).toBeInViewport();
   await setVisualViewport({ height: 220, width: 210, offsetLeft: 70 });
   await expect(setup).toHaveCSS('width', '210px');
   expect(await setup.boundingBox()).toMatchObject({ x: 70, width: 210 });
@@ -199,7 +199,7 @@ async function startExam(context: BrowserContext, language: Locale) {
     hold: true
   });
 
-  await setup.getByRole('button', { name: copy.Retry }).click();
+  await begin.click();
   await opening.called;
   await expect(setup.getByText(copy.WrittenExamStartError)).toHaveCount(0);
   await expectScreenshot('starting', {
@@ -588,33 +588,6 @@ async function checkFinishWithoutAnswer(
   });
 }
 
-async function checkSettingsExit(
-  { page, rpc, expect, expectScreenshot }: BrowserContext,
-  { exam, answer }: Pick<Awaited<ReturnType<typeof startExam>>, 'exam' | 'answer'>
-) {
-  const copy = catalogs.english;
-  const draft = cases.english.incomplete;
-  const confirm = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
-  const settings = exam.getByRole('button', { name: copy.AiReadinessOpenSettings, exact: true });
-
-  await answer.fill(draft);
-  await rpc.client.auth.signOut({});
-  await settings.click();
-  await expectScreenshot('settings-exit', {
-    ready: () => expect(confirm).toBeVisible()
-  });
-  await confirm.getByRole('button', { name: copy.WrittenExamContinue }).click();
-  await expect(answer).toHaveValue(draft);
-  await settings.click();
-  await confirm.getByRole('button', { name: copy.WrittenExamExit }).click();
-  const settingsDialog = page.getByRole('dialog', { name: copy.Settings });
-
-  await expect(settingsDialog).toBeVisible();
-  await settingsDialog.press('Escape');
-  await expect(settingsDialog).toBeHidden();
-  await expect(exam).toBeHidden();
-}
-
 async function reopenEnglishExam(
   { study, ai, expect }: BrowserContext,
   { generate, setup, evidence }: Awaited<ReturnType<typeof finishExam>>,
@@ -711,9 +684,6 @@ test('Written exam follows up and preserves the draft on retry in English', asyn
   await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
   await reopenEnglishExam(context, session);
   await checkFinishWithoutAnswer(context, session);
-  await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
-  await reopenEnglishExam(context, session);
-  await checkSettingsExit(context, { exam, answer });
 });
 
 test('Written exam preserves a pending reply and draft across resize', async ({

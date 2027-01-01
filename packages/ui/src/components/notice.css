@@ -58,10 +58,12 @@
 
 .ui-notice-link {
   all: unset;
+  position: relative;
   box-sizing: border-box;
   display: inline-flex;
   height: 1.75rem;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
   padding: 0 0.5rem 0 0.625rem;
   border-radius: 999px;
@@ -74,6 +76,22 @@
   transition:
     background-color 0.15s ease,
     scale 0.15s ease;
+}
+
+.ui-notice-retry {
+  padding: 0 0.625rem 0 0.5rem;
+}
+
+/* The touch area of a Button, without a taller pill. */
+@media (pointer: coarse) {
+  .ui-notice-link::after {
+    position: absolute;
+    width: 100%;
+    min-width: 2.75rem;
+    height: 100%;
+    min-height: 2.75rem;
+    content: '';
+  }
 }
 
 .ui-notice-link-short {
@@ -91,8 +109,13 @@
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
-.ui-notice-link:hover > svg {
+.ui-notice-link:not(.ui-notice-retry):hover > svg {
   translate: 2px 0;
+}
+
+.ui-notice-link[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .ui-notice-link:active {

@@ -1,3 +1,4 @@
+import { RequiresAccount } from '#core/ai';
 import { Contract, Input } from '#core/rpc';
 import type { ContractImplementation } from '#core/rpc';
 
@@ -21,10 +22,12 @@ export class ShortsController implements ContractImplementation<'shorts'> {
     private readonly feed: ShortsFeedService
   ) {}
 
+  @RequiresAccount()
   create(@Input() input: CreateShortsInput) {
     return this.shorts.create(input);
   }
 
+  @RequiresAccount()
   more(@Input() input: MoreShortsInput) {
     return this.feed.more(input);
   }
@@ -69,6 +72,7 @@ export class ShortsController implements ContractImplementation<'shorts'> {
     return this.shorts.redraw(input);
   }
 
+  @RequiresAccount()
   retry(@Input() { requestId }: ShortRequestKey) {
     return this.shorts.retry(requestId);
   }

@@ -26,6 +26,7 @@ import {
   DictationSubmissionScope,
   useTextDictation
 } from '#client/features/voice/index.ts';
+import { AiFailureActions, aiFailures, providerRefusal } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -94,12 +95,13 @@ export function AssistantThread({
                   messageId={String(message.id)}
                   scrollAnchor={message.role === 'user'}
                 >
-                  <AssistantMessage
-                    message={message}
-                    requestId={model.pending?.id === message.id ? model.requestId : undefined}
-                  />
+                  <AssistantMessage message={message} />
                 </MessageScrollerItem>
               ))}
+              <SendFailure model={model} />
+              {model.stopFailed && (
+                <ErrorState layout="inline" title={t('AssistantActionFailed')} />
+              )}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton aria-label={t('JumpToLatest')}>
@@ -131,6 +133,36 @@ function ThreadLoad({ model }: { model: Model }) {
 
   return (
     <Assistant.Skeleton label={title ? t('AssistantOpening', { title }) : t('AssistantLoading')} />
+  );
+}
+
+/** A refused send keeps its text in the composer; sending it again repeats the same request. */
+function SendFailure({ model }: { model: Model }) {
+  const { t } = useI18n();
+
+  if (!model.sendError) return null;
+
+  const kind = providerRefusal(model.sendError);
+
+  return (
+    <Assistant.Failure
+      title={t('AssistantSendFailed')}
+      description={
+        kind
+          ? `${t(aiFailures[kind])} ${t('AssistantDraftKept')}`
+          : t('AssistantSendFailedDescription')
+      }
+      actions={
+        <AiFailureActions
+          kind={kind}
+          retry={{
+            label: t('AssistantSendAgain'),
+            disabled: model.blocked,
+            onClick: model.send
+          }}
+        />
+      }
+    />
   );
 }
 
@@ -244,7 +276,9 @@ export function AssistantComposer({ model }: { model: ComposerModel }) {
             onClick={model.send}
           />
         )}
-        <AiReadinessNotice state={model.readiness} appearance="plain" />
+        {!model.setupExplained && (
+          <AiReadinessNotice tier="smart" state={model.readiness} appearance="plain" />
+        )}
       </Assistant.ComposerFooter>
     </Assistant.Composer>
   );

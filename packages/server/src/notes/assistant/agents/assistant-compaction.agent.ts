@@ -13,7 +13,7 @@ type CompactionInput = z.infer<typeof compactionInputSchema>;
 @Injectable()
 export class AssistantCompactionAgent extends Agent<CompactionInput> {
   readonly name = assistantAgentNames.compaction;
-  readonly tier = 'medium';
+  readonly tier = 'smart';
   readonly input = compactionInputSchema;
   override readonly rules = [AgentRule.Replies.key];
 

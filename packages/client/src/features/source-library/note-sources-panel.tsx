@@ -30,7 +30,7 @@ import { sourceIcons } from '#client/lib/source-icons.ts';
 import { openMaterial } from './note-sources.queries';
 import { SourceAttachmentView } from './source-attachment-view';
 import { SourcePanelContent, useSourceRecord } from './source-panel';
-import { useSourceExtraction } from './source-panel.queries';
+import { useExtractionJob, useSourceExtraction } from './source-panel.queries';
 
 type Quote = (quote: RichNoteQuote) => void;
 
@@ -169,6 +169,7 @@ function MaterialReader({
   const reader = useRef<HTMLElement>(null);
   const source = useSourceRecord(id, true);
   const extraction = useSourceExtraction(id);
+  const job = useExtractionJob(id, source.data);
   const content = <SourcePanelContent source={source} extraction={extraction} />;
 
   return (
@@ -190,6 +191,7 @@ function MaterialReader({
             source={source.data}
             pinned={false}
             inMaterials
+            job={job}
             extraction={extraction.data}
           >
             {content}

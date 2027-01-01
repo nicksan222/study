@@ -3,8 +3,6 @@ import { countText, text } from './i18n.ts';
 
 export const cardCount = (l: Locale, n: number) => countText(l, 'card', n);
 
-export const sourceCount = (l: Locale, n: number) => countText(l, 'source', n);
-
 export const reviewProgress = (locale: Locale, completed: number, total: number) =>
   text(locale, 'PracticeReviewPosition', { completed, total });
 

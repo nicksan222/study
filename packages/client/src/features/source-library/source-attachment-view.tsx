@@ -20,7 +20,7 @@ import { CodeAttachmentPreview, isReadableAsWritten } from './code-attachment-pr
 import { DataAttachmentPreview } from './data-attachment-preview';
 import { digestHex } from './digest';
 import type { ExtractionJob } from './extraction-job';
-import { ExtractionFailureNotice } from './material-info';
+import { ExtractionNotice } from './material-info';
 import { OriginalDownload } from './original-download';
 import { MaterialOpening, SourcePdfPreview } from './source-pdf-preview';
 
@@ -94,7 +94,7 @@ function MaterialView({
 
   return (
     <>
-      {job && <ExtractionFailureNotice sourceId={source.id} job={job} />}
+      {job && <ExtractionNotice sourceId={source.id} job={job} />}
       {!original ? (
         children
       ) : preview === 'data' ? (

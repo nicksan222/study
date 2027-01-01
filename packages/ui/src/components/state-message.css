@@ -115,8 +115,12 @@
 }
 
 .ui-state-message-column {
+  display: flex;
   width: 100%;
   max-width: 520px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 
 @media (max-width: 640px) {

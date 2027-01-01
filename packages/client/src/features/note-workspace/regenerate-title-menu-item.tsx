@@ -14,12 +14,13 @@ export function RegenerateTitleMenuItem({
 
   return (
     <ContextMenuItem
-      disabled={title.pending || title.readiness !== 'ready'}
-      onClick={title.regenerate}
-      title={title.readiness === 'setup' ? t('AiReadinessSetup') : undefined}
+      disabled={title.disabled}
+      onClick={title.run}
+      title={title.reason && t(title.reason)}
+      aria-haspopup={title.popup}
     >
-      <AiIcon working={title.pending} />
-      {t('RegenerateTitle')}
+      <AiIcon working={title.working} />
+      {t(title.paused ? 'RegenerateTitlePaused' : 'RegenerateTitle')}
     </ContextMenuItem>
   );
 }

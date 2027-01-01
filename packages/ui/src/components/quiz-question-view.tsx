@@ -65,7 +65,8 @@ export function QuizQuestionView({
   notice?: ReactNode;
   renderOpenAnswer?: OpenAnswerRenderer;
   autoFocus?: boolean;
-  response?: { result?: PracticeResultQuestionModel; next: () => void };
+  /** `heldLabel` replaces the verdict of an answer whose grading stopped or is paused. */
+  response?: { result?: PracticeResultQuestionModel; heldLabel?: string; next: () => void };
 }) {
   const { t } = usePracticePresentation();
   const questionId = useId();
@@ -135,7 +136,7 @@ export function QuizQuestionView({
         </Practice.Answers>
         {!submitted && notice}
         {error}
-        <QuestionFeedback result={response?.result} />
+        <QuestionFeedback result={response?.result} heldLabel={response?.heldLabel} />
       </Practice.StageBody>
       <QuestionFooter
         previous={previous}
@@ -213,10 +214,16 @@ function useQuestionFocus(id: bigint, autoFocus: boolean, submitted: boolean, pe
   return { prompt, action };
 }
 
-function QuestionFeedback({ result }: { result?: PracticeResultQuestionModel }) {
+function QuestionFeedback({
+  result,
+  heldLabel
+}: {
+  result?: PracticeResultQuestionModel;
+  heldLabel?: string;
+}) {
   return result ? (
     <Practice.Feedback>
-      <QuizQuestionFeedbackView question={result} />
+      <QuizQuestionFeedbackView question={result} heldLabel={heldLabel} />
     </Practice.Feedback>
   ) : null;
 }

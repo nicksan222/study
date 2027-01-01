@@ -98,6 +98,49 @@ test('the results page lists every stored answer and preserves pending grading',
   expect(screen.queryByRole('button', { name: 'PracticeNextQuestion' })).toBeNull();
 });
 
+test.each(['page', 'preview'] as const)(
+  'the %s tells answers that will not be graded from ones still on their way',
+  (presentationKind) => {
+    const view = (notGraded: bigint[], pausedLabel?: string) => (
+      <PracticePresentationProvider value={presentation}>
+        <QuizResultsView
+          attempt={pending}
+          presentation={presentationKind}
+          grading={{
+            notice: <p>Notice</p>,
+            notGradedLabel: 'Not graded',
+            notGraded: new Set(notGraded),
+            pausedLabel
+          }}
+        />
+      </PracticePresentationProvider>
+    );
+    const mounted = render(view([]));
+
+    expect(screen.getByText('Notice')).toBeVisible();
+    expect(screen.getByText('PracticeUngraded')).toBeInTheDocument();
+    expect(screen.getByText('PracticeScorePending')).toBeVisible();
+    expect(screen.getByText(/PracticeGradingPending/)).toBeVisible();
+
+    mounted.rerender(view([], 'Paused'));
+    expect(screen.getAllByText('Paused').length).toBeGreaterThan(1);
+    expect(screen.queryByText('PracticeUngraded')).toBeNull();
+    expect(screen.queryByText('PracticeScorePending')).toBeNull();
+    expect(screen.queryByText(/PracticeGradingPending/)).toBeNull();
+
+    mounted.rerender(view([1n]));
+    expect(screen.getByText('Notice')).toBeVisible();
+    expect(screen.getAllByText('Not graded')).toHaveLength(2);
+    expect(screen.getAllByText('Not graded')[0]!.closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'ungraded'
+    );
+    expect(screen.queryByText('PracticeUngraded')).toBeNull();
+    expect(screen.queryByText('PracticeScorePending')).toBeNull();
+    expect(screen.queryByText(/PracticeGradingPending/)).toBeNull();
+  }
+);
+
 test('the results page compares wrong answers and explains only what was missed', () => {
   render(
     <PracticePresentationProvider value={presentation}>

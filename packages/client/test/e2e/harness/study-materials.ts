@@ -173,13 +173,20 @@ export function createStudyMaterials(app: ControlClient, ai: AiMock) {
 
   function failGeneration(
     target: MaterialAgent,
-    options: { input: { prompt: string }; error: Error; hold?: boolean },
+    {
+      retries = 0,
+      ...options
+    }: { input: { prompt: string }; error: Error; hold?: boolean; retries?: number },
     history = emptyGenerationHistory
   ) {
-    return ai.failNext(target, {
-      ...options,
-      input: expectPlan(target, options.input.prompt, history)
-    });
+    const input = expectPlan(target, options.input.prompt, history);
+    const first = ai.failNext(target, { ...options, input });
+
+    // The plan is journaled, so a durable retry only asks for the draft again.
+    for (let retry = 0; retry < retries; retry += 1)
+      ai.failNext(target, { input, error: options.error });
+
+    return first;
   }
 
   /** Controlled replies for visible review and repair paths; all services remain real. */
@@ -265,7 +272,13 @@ export function createStudyMaterials(app: ControlClient, ai: AiMock) {
       quiz: agents.quiz,
       writtenExam: agents.writtenExam,
       shortsPlan: agents.shortsPlan,
-      shortScript: agents.shortScript
+      shortScript: agents.shortScript,
+      question: agents.question,
+      title: agents.title,
+      sectionTitle: agents.sectionTitle,
+      rewrite: agents.rewrite,
+      textConversion: agents.textConversion,
+      visionTranscription: agents.visionTranscription
     },
     /** What the shorts agents are asked, in Study's own words. */
     shortTasks: { plan: planTask, script: scriptTask },

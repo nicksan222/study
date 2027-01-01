@@ -22,12 +22,12 @@ const apps: TestApp[] = [];
 
 async function open() {
   const model = new FakeModel();
-  const compaction = new FakeModel();
+  const notebookModel = new FakeModel();
   const titles = new FakeModel();
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
     configure: (builder) =>
-      overrideModels(builder, { smart: model, medium: compaction, tiny: titles })
+      overrideModels(builder, { smart: model, medium: notebookModel, tiny: titles })
   });
 
   apps.push(app);
@@ -39,7 +39,7 @@ async function open() {
   return {
     app,
     model,
-    compaction,
+    notebookModel,
     titles,
     notes,
     /** Starts the requested runs of a workflow and waits for all of them to finish. */
@@ -328,10 +328,10 @@ describe('assistant chats', () => {
   });
 
   test('titles notebooks only when the preference asks for it', async () => {
-    const { compaction, notes, settle } = await open();
+    const { notebookModel, notes, settle } = await open();
     const notebook = await notes.createUntitledNote({});
 
-    compaction.reply('Mitosis.');
+    notebookModel.reply('Mitosis.');
     await notes.ask({
       noteId: notebook.id,
       intentKey: 'one',
@@ -360,14 +360,14 @@ describe('assistant chats', () => {
 
 describe('assistant memory', () => {
   test('summarizes long chats into memory that later replies follow', async () => {
-    const { model, compaction, notes, replies, ask, answer } = await open();
+    const { model, notes, replies, ask, answer } = await open();
     const chat = await notes.newAssistantNote({ key: 'long' });
     const question = await ask(chat.id, 'q'.repeat(60_000));
     const reply = await answer(chat.id, 'a'.repeat(50_000));
     const latest = await ask(chat.id, 'And then?');
     const turns = snapshot(chat.id, [question, reply, latest]);
 
-    compaction.reply(' Cells divide by mitosis. ');
+    model.reply(' Cells divide by mitosis. ');
 
     const memory = await replies.prepareContext(turns);
 
@@ -384,16 +384,14 @@ describe('assistant memory', () => {
     model.reply('Cytokinesis.');
 
     expect(await replies.reply(turns, memory)).toBe('Cytokinesis.');
-    expect(compaction.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
       JSON.stringify({
         previous: '',
         messages: [
           { role: 'user', text: 'q'.repeat(60_000) },
           { role: 'assistant', text: 'a'.repeat(50_000) }
         ]
-      })
-    ]);
-    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      }),
       transcript([
         {
           role: 'assistant',
@@ -420,18 +418,18 @@ describe('assistant memory', () => {
   });
 
   test('a failed summary leaves memory unchanged', async () => {
-    const { compaction, notes, replies, ask } = await open();
+    const { model, notes, replies, ask } = await open();
     const chat = await notes.newAssistantNote({ key: 'fail' });
     const question = await ask(chat.id, 'q'.repeat(99_999));
     const latest = await ask(chat.id, 'Next');
 
-    compaction.reply(new StudyError('transient', 'Provider unavailable'));
+    model.reply(new StudyError('transient', 'Provider unavailable'));
 
     await expect(replies.prepareContext(snapshot(chat.id, [question, latest]))).rejects.toThrow(
       expect.objectContaining({ kind: 'transient' })
     );
     expect(await notes.assistantMemory(chat.id)).toBeNull();
-    expect(compaction.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
       JSON.stringify({ previous: '', messages: [{ role: 'user', text: 'q'.repeat(99_999) }] })
     ]);
   });

@@ -292,6 +292,15 @@
   text-align: center;
 }
 
+.ui-shorts-notice .ui-notice {
+  text-align: start;
+}
+
+/* The slide is the page here, and the error shares it with what follows. */
+.ui-shorts-notice > .ui-error-state {
+  min-block-size: 0;
+}
+
 .ui-short-title {
   font-size: 1.125rem;
   font-weight: 600;
@@ -431,7 +440,6 @@
 
   .ui-shorts-notice > .ui-error-state {
     flex: none;
-    min-block-size: 0;
   }
 
   .ui-short-toggle:focus-visible {

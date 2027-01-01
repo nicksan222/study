@@ -249,7 +249,7 @@ test('reports title request failures and allows another attempt', async ({ expec
   await user.click(await screen.findByRole('menuitem', { name: en.RegenerateTitle }));
   await waitFor(() =>
     expect(notices.add).toHaveBeenCalledWith({
-      title: en.NoteActionErrorTitle,
+      title: en.TitleGenerationFailed,
       description: en.TitleGenerationError,
       type: 'error'
     })

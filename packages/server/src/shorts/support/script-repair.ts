@@ -48,7 +48,7 @@ export async function writeUntilGood(
     ? { ok: true, value: best }
     : {
         ok: false,
-        kind: 'model_unavailable',
+        kind: 'invalid_input',
         message: `No usable script: ${repair.earlier?.problems.join('\n') ?? ''}`
       };
 }

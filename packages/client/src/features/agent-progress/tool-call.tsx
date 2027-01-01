@@ -1,6 +1,6 @@
 import { CompletedIcon, PendingIcon, FailedIcon } from '@study/icons';
 import { assistantToolNameSchema } from '@study/server/api';
-import type { AgentToolProgress, AssistantToolName } from '@study/server/api';
+import type { AgentToolProgress, AssistantToolName, ErrorKind } from '@study/server/api';
 import {
   ToolActivity,
   TraceCollapsible,
@@ -13,6 +13,7 @@ import {
 } from '@study/ui';
 import type { ReactNode } from 'react';
 
+import { aiFailures } from '#client/lib/ai-failure.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from './labels';
@@ -23,6 +24,18 @@ const states = {
   failed: 'AssistantToolError',
   cancelled: 'AssistantToolCancelled'
 } as const;
+
+/** Why a tool call failed, in words that hold for any feature. */
+export const toolFailures = {
+  ...aiFailures,
+  cancelled: 'AssistantToolFailedCancelled',
+  internal: 'AssistantToolFailedInternal',
+  invalid_input: 'AssistantToolFailedInvalidInput',
+  not_enough: 'AssistantToolFailedNotEnough',
+  not_found: 'AssistantToolFailedNotFound',
+  transient: 'AssistantToolFailedTransient',
+  unsupported: 'AssistantToolFailedUnsupported'
+} as const satisfies Record<ErrorKind, string>;
 
 type Tool = AgentToolProgress;
 
@@ -82,11 +95,7 @@ function ToolOutcome({ tool }: { tool: Tool }) {
 
   return (
     <>
-      {tool.errorKind && (
-        <ToolActivity.Note>
-          {t('AssistantToolErrorKind')}: <ToolActivity.Name>{tool.errorKind}</ToolActivity.Name>
-        </ToolActivity.Note>
-      )}
+      {tool.errorKind && <ToolActivity.Note>{t(toolFailures[tool.errorKind])}</ToolActivity.Note>}
       {!tool.input && !tool.output && (
         <ToolActivity.Note>{t('AssistantToolNoDetails')}</ToolActivity.Note>
       )}

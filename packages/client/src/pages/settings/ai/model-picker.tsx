@@ -44,23 +44,58 @@ type Configuration = NonNullable<AiSettingsModel['data']>;
 
 type Current = Record<ModelTier, CurrentChoice | undefined>;
 
+function useModelPicker() {
+  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(0);
+  const [tier, setTier] = useState<ModelTier>('tiny');
+  const [connecting, setConnecting] = useState(false);
+
+  return {
+    open,
+    setOpen,
+    /** Counts the openings, so each one starts with an empty search. */
+    opened,
+    tier,
+    setTier,
+    connecting,
+    show: (next: ModelTier) => {
+      setConnecting(false);
+      setTier(next);
+      setOpened((count) => count + 1);
+      setOpen(true);
+    },
+    connect: () => {
+      setConnecting(true);
+      setOpen(false);
+    }
+  };
+}
+
+/** Shares one picker between the tasks and the notice beside a saved key. */
+export function ModelPickerState({
+  children
+}: {
+  children: (picker: ReturnType<typeof useModelPicker>) => ReactNode;
+}) {
+  return children(useModelPicker());
+}
+
 /** Shows the model each kind of work runs on and opens the picker to change it. */
 export function TaskModels({
   model,
   data,
+  picker,
   status
 }: {
   model: ModelSettings;
   data: Configuration;
-  /** Takes focus when the popup closes to connect another provider. */
+  picker: ReturnType<typeof useModelPicker>;
   /** Loading and save errors, repeated in the popup because it covers the page. */
   status: ReactNode;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const [opened, setOpened] = useState(0);
-  const [tier, setTier] = useState<ModelTier>('tiny');
-  const connecting = useRef(false);
+  const { opened, tier, connecting } = picker;
+  const trigger = useRef<HTMLButtonElement>(null);
   const { available } = model;
   const current: Current = {
     tiny: currentChoice(data, available, 'tiny'),
@@ -81,44 +116,41 @@ export function TaskModels({
               description={t(entry.description)}
             >
               <ModelPicker.Trigger
+                ref={entry.tier === tier ? trigger : undefined}
                 task={t(entry.title)}
                 brand={choice?.brand.brand}
                 maker={choice?.brand.maker}
                 model={choice?.model.name ?? t('AiModelNone')}
                 provider={choice?.provider.name}
-                warning={
-                  choice?.disconnected
-                    ? t('AiModelDisconnected', { provider: choice.provider.name })
-                    : undefined
-                }
-                onClick={() => {
-                  connecting.current = false;
-                  setTier(entry.tier);
-                  setOpened(opened + 1);
-                  setOpen(true);
-                }}
+                warning={taskWarning(choice, t)}
+                onClick={() => picker.show(entry.tier)}
               />
             </Settings.Row>
           );
         })}
       </Settings.Group>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={picker.open} onOpenChange={picker.setOpen}>
         <PickerPopup
           key={opened}
           model={model}
           tier={tier}
           current={current}
           status={status}
-          onTierChange={setTier}
-          finalFocus={() => (connecting.current ? model.providerControl.current : true)}
-          onConnect={() => {
-            connecting.current = true;
-            setOpen(false);
-          }}
+          onTierChange={picker.setTier}
+          finalFocus={connecting ? model.providerControl : trigger}
+          onConnect={picker.connect}
         />
       </Dialog>
     </>
   );
+}
+
+function taskWarning(choice: CurrentChoice | undefined, t: ReturnType<typeof useI18n>['t']) {
+  if (!choice) return t('AiModelNoneWarning');
+
+  return choice.disconnected
+    ? t('AiModelDisconnected', { provider: choice.provider.name })
+    : undefined;
 }
 
 function PickerPopup({
