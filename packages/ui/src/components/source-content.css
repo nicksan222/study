@@ -588,7 +588,8 @@
   line-height: 1.25rem;
 }
 
-.source-reader-main > .ui-error-state[data-layout='banner'] {
+.source-reader-main > .ui-error-state[data-layout='banner'],
+.source-reader-main > .ui-notice {
   margin-block-end: 1rem;
 }
 

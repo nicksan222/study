@@ -39,9 +39,9 @@ type ReelProps = Readonly<{
 export function Reel({ project, feed, renderEvidence, covered }: ReelProps) {
   const { t } = useI18n();
   const [muted, setMuted] = useState(false);
-  const more = useShortsAfter(project, feed.last);
+  const more = useShortsAfter({ project, last: feed.last, waiting: feed.waiting });
   const slides: readonly ShortsFeedSlide[] = more.stopped
-    ? [...feed.slides, { kind: 'stopped', id: 'stopped', reason: more.stopped, retry: more.ask }]
+    ? [...feed.slides, { kind: 'stopped', id: 'stopped', stop: more.stopped, retry: more.ask }]
     : feed.slides;
   const opensOn = feed.opensOn === undefined ? undefined : shortSlideId({ id: feed.opensOn });
   const { position, show } = useShownSlide(slides, opensOn);

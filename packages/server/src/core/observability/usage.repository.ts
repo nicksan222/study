@@ -39,7 +39,8 @@ export class UsageRepository {
   constructor(private readonly database: DatabaseService) {}
 
   async record(record: UsageRecord): Promise<void> {
-    await this.database.transaction(['settings'], async (tx) => {
+    // Not `settings`: that scope wakes work parked on its configuration, whose own usage would wake it again.
+    await this.database.transaction(['system'], async (tx) => {
       await tx.insert(aiUsage).values(record).onConflictDoNothing().run();
     });
   }

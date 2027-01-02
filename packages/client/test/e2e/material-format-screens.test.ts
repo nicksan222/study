@@ -28,7 +28,7 @@ const expectedStatus = {
 
 const sidebarStatus = {
   complete: 'UploadedMaterialsReady',
-  waiting: 'UploadedMaterialsWaiting',
+  waiting: 'SidebarAiSettings',
   unsupported: 'MaterialOriginalOnly'
 } as const;
 
@@ -73,6 +73,8 @@ async function expectMedia(context: CaptureContext, format: 'png' | 'mp3' | 'wav
 function readiness(context: CaptureContext) {
   const { page, expect } = context;
   const reader = page.locator('[data-materials-reader]');
+  // The highlighter loads after the text, which stays plain until then.
+  const coloured = reader.locator('.study-code-line span[style]').first();
   const heading = (name: string) => reader.getByRole('heading', { name, exact: true });
   const content = (value: string) => reader.getByText(value, { exact: true });
   const noPreview = (title: string) => {
@@ -111,6 +113,7 @@ function readiness(context: CaptureContext) {
     md: async () => {
       await expect(reader.getByText('# La divisione cellulare', { exact: true })).toBeInViewport();
       await expect(reader.getByText('**metafase**')).toBeInViewport();
+      await expect(coloured).toBeVisible();
     },
     txt: () =>
       expect(
@@ -122,6 +125,7 @@ function readiness(context: CaptureContext) {
 
       await expect(original).toContainText('"vetrino": "B-08"');
       await expect(original).toBeInViewport();
+      await expect(coloured).toBeVisible();
     },
     csv: async () => {
       const grid = reader.getByRole('grid');

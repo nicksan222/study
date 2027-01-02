@@ -246,3 +246,67 @@ test.extend('locale', 'italian')(
     expect(screen.getByRole('button', { name: catalogs.italian.AgentRunDetails })).toBeVisible();
   }
 );
+
+const failedRun: Run = {
+  ...base,
+  status: 'failed',
+  failureKind: 'model_unavailable',
+  tools: [{ toolCallId: 'tool', toolName: 'custom', status: 'failed', errorKind: 'not_found' }]
+};
+
+test('a failed step and its failed tool explain their cause in words', async ({
+  react,
+  expect
+}) => {
+  const { screen } = react;
+
+  react.render(<RunHistory runs={[failedRun]} />);
+  await react.user.click(await screen.findByRole('button', { name: en.AgentRunDetails }));
+  expect(await screen.findByText(en.AiFailureModelUnavailable)).toBeVisible();
+  await react.user.click(screen.getByRole('button', { name: new RegExp(en.AssistantToolOther) }));
+  expect(await screen.findByText(en.AssistantToolFailedNotFound)).toBeVisible();
+  expect(screen.queryByText('model_unavailable')).not.toBeInTheDocument();
+  expect(screen.queryByText('not_found')).not.toBeInTheDocument();
+});
+
+test.for(['auth', 'config', 'model_unavailable'] as const)(
+  'the attempt that paused work on a %s refusal waits with it, unlike the one before',
+  async (failureKind, { react, expect }) => {
+    const earlier: Run = {
+      ...base,
+      runId: agentRunIdSchema.parse('earlier'),
+      executionStatus: 'suspended',
+      status: 'failed',
+      failureKind
+    };
+    const last: Run = { ...earlier, runId: agentRunIdSchema.parse('last') };
+    const agent: Run = {
+      ...last,
+      runId: agentRunIdSchema.parse('agent'),
+      trace: { ...base.trace!, kind: 'agent', purpose: 'agent', parentRunId: last.runId }
+    };
+    const { screen } = react;
+    const waiting = en['workspace.state.suspended'];
+
+    react.render(<RunHistory runs={[earlier, last, agent]} />);
+
+    expect(screen.getByRole('button', { name: `${en.AgentRunQuiz} ${waiting}` })).toBeVisible();
+    expect(screen.getByRole('button', { name: `${en.AgentRunAgent} ${waiting}` })).toBeVisible();
+    expect(screen.getAllByText(en.AgentActivityStepFailed)).toHaveLength(1);
+  }
+);
+
+test.for([
+  { executionStatus: 'suspended', failureKind: 'transient' },
+  { executionStatus: 'completed', failureKind: 'config' }
+] as const)(
+  'a $failureKind failure of $executionStatus work stays a failure',
+  async (ended, { react, expect }) => {
+    const { screen } = react;
+
+    react.render(<RunHistory runs={[{ ...base, ...ended, status: 'failed' }]} />);
+
+    expect(screen.getByText(en.AgentActivityStepFailed)).toBeVisible();
+    expect(screen.queryByText(en['workspace.state.suspended'])).not.toBeInTheDocument();
+  }
+);

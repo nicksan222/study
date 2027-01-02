@@ -1,5 +1,5 @@
-import { askResultSchema } from '@study/server/api';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { askResultSchema, StudyError } from '@study/server/api';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
@@ -14,10 +14,24 @@ let message: AssistantHarness['message'];
 
 let mountAssistant: AssistantHarness['mountAssistant'];
 
+/** The composer keeps an empty alert region mounted, so the failure is the one with text. */
+function shownFailure() {
+  return waitFor(() => {
+    const shown = screen.getAllByRole('alert').find((alert) => alert.textContent);
+
+    if (!shown) throw new Error('No failure is shown');
+
+    return shown;
+  });
+}
+
 test.beforeEach(({ assistant, moduleMocks }) => {
   readiness.state = 'ready';
   moduleMocks.use(
-    vi.doMock('#client/lib/ai-readiness-notice.tsx', () => ({ AiReadinessNotice: () => null }))
+    vi.doMock('#client/lib/ai-readiness-notice.tsx', async (original) => ({
+      ...(await original<typeof Notice>()),
+      AiReadinessNotice: ({ state }: { state: string }) => <p>Readiness: {state}</p>
+    }))
   );
   moduleMocks.use(
     vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => readiness.state }))
@@ -86,15 +100,59 @@ test('reuses the same intent after an uncertain send failure and preserves the d
   await waitFor(() => expect(input).toBeEnabled());
   fireEvent.change(input, { target: { value: 'Keep this request' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  await screen.findByText(/Could not load or send/);
+  const failure = await shownFailure();
+
+  expect(failure).toHaveTextContent('Your message wasn’t sent');
   expect(input).toHaveValue('Keep this request');
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await waitFor(() => expect(screen.queryByText(/Could not load or send/)).not.toBeInTheDocument());
-  expect(input).toHaveValue('Keep this request');
-  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  fireEvent.click(within(failure).getByRole('button', { name: 'Send again' }));
   await waitFor(() => expect(api.ask).toHaveBeenCalledTimes(2));
   expect(api.ask.mock.calls[1][0]).toEqual(api.ask.mock.calls[0][0]);
+  await waitFor(() => expect(failure).not.toBeInTheDocument());
 });
+
+test('a send refused for sign-in states the cause, leads to Settings and keeps the draft', async ({
+  expect
+}) => {
+  api.ask.mockRejectedValueOnce(new StudyError('auth', 'Sign in to continue'));
+  await mountAssistant();
+  const input = await screen.findByRole('textbox', { name: 'Message' });
+
+  await waitFor(() => expect(input).toBeEnabled());
+  fireEvent.change(input, { target: { value: 'Keep this request' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  const failure = await shownFailure();
+
+  expect(failure).toHaveTextContent(
+    'Study can’t use your AI provider. Check its connection in Settings.'
+  );
+  expect(within(failure).getByRole('button', { name: 'Open Settings' })).toBeEnabled();
+  expect(input).toHaveValue('Keep this request');
+  fireEvent.change(input, { target: { value: 'A different request' } });
+  await waitFor(() => expect(failure).not.toBeInTheDocument());
+});
+
+test.for([
+  { state: 'setup', shown: 0 },
+  { state: 'unavailable', shown: 1 }
+])(
+  'after a send refused for sign-in, the readiness notice shows $shown time(s) while $state',
+  async ({ state, shown }, { expect }) => {
+    api.ask.mockImplementationOnce(async () => {
+      readiness.state = state;
+
+      throw new StudyError('auth', 'Sign in to continue');
+    });
+    await mountAssistant();
+    const input = await screen.findByRole('textbox', { name: 'Message' });
+
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: 'Keep this request' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await shownFailure();
+
+    expect(screen.queryAllByText(`Readiness: ${state}`)).toHaveLength(shown);
+  }
+);
 
 test('editing the next draft cannot detach an in-flight send or allow a second send', async ({
   expect
@@ -277,4 +335,5 @@ test('server snapshots refresh committed content while the local question draft 
   expect(await screen.findByText('Updated from another window.')).toBeInTheDocument();
   expect(input).toHaveValue('Keep this question');
 });
+import type * as Notice from '#client/lib/ai-readiness-notice.tsx';
 import type * as Host from '#client/lib/host.ts';

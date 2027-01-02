@@ -6,11 +6,12 @@ import {
   executionIdSchema
 } from '@study/server/api';
 import type { Execution } from '@study/server/api';
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useLayoutEffect } from 'react';
 import { vi } from 'vite-plus/test';
 
+import { closeAiSettings, useAiSettingsOpen } from '#client/lib/ai-settings-dialog.ts';
 import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
@@ -232,14 +233,23 @@ const failureScenarios = [
           },
           label:
             reason === 'auth'
-              ? catalogs.english.NoteWaitAuth
+              ? catalogs.english.MaterialExtractionWaitAuth
               : reason === 'config'
-                ? catalogs.english.NoteWaitConfig
-                : catalogs.english.NoteWaitModel
+                ? catalogs.english.MaterialExtractionWaitConfig
+                : catalogs.english.MaterialExtractionWaitModel
         }
       ] as const
   )
 ] as const;
+
+const visionCapability = {
+  kind: 'image' as const,
+  recognized: true,
+  status: 'unavailable' as const,
+  path: 'vision' as const,
+  reason: 'provider_unverified' as const,
+  provider: { authentication: 'signed_out' as const, capability: 'unverified' as const }
+};
 
 test.for(failureScenarios)(
   'renders canonical failure and configuration waits for %s, then recovers to extracted content',
@@ -266,21 +276,22 @@ test.for(failureScenarios)(
     client['sources.currentExtraction'].mockResolvedValue(null);
     const view = mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/sources/7', client);
 
-    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(await screen.findAllByText(label)).not.toHaveLength(0);
     expect(screen.queryByText(copy.NotePending)).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.Settings })).toBeNull();
 
-    if ('configurationWaitReason' in overrides)
-      expect(screen.getByRole('link', { name: copy.Settings })).toHaveAttribute(
-        'href',
-        '/settings'
-      );
+    if ('configurationWaitReason' in overrides) {
+      await userEvent.click(screen.getByRole('button', { name: copy.AiReadinessOpenSettings }));
+      expect(renderHook(useAiSettingsOpen).result.current).toBe(true);
+      act(closeAiSettings);
+    }
 
     rpc.processing.mockReturnValue(processing(null));
     await act(async () => {
       await view.notify();
     });
     expect(await screen.findByText(copy.MaterialExtractionIdle)).toBeInTheDocument();
-    expect(screen.queryByText(label)).toBeNull();
+    expect(screen.queryAllByText(label)).toHaveLength(0);
     client['sources.currentExtraction'].mockReturnValue(
       client['sources.extraction']({
         sourceId: importedSource.id,
@@ -295,3 +306,105 @@ test.for(failureScenarios)(
     expect(screen.queryByText(copy.NotePending)).toBeNull();
   }
 );
+
+for (const { kind, message, buttons } of [
+  {
+    kind: 'unsupported',
+    message: 'SourceExtractionModelRejected',
+    buttons: ['AiReadinessOpenSettings', 'UploadedMaterialsRetry']
+  },
+  {
+    kind: 'auth',
+    message: 'AiFailureAuth',
+    buttons: ['AiReadinessOpenSettings', 'UploadedMaterialsRetry']
+  },
+  {
+    kind: 'rate_limited',
+    message: 'AiFailureRateLimited',
+    buttons: ['UploadedMaterialsRetry', 'AiReadinessOpenSettings']
+  },
+  { kind: 'transient', message: 'AiFailureTransient', buttons: ['UploadedMaterialsRetry'] },
+  { kind: 'internal', message: 'MaterialExtractionFailedBody', buttons: ['UploadedMaterialsRetry'] }
+] as const)
+  test(`explains a ${kind} failure of the model that reads a scan`, async ({ expect }) => {
+    const copy = catalogs.english;
+    const client = {
+      ...materialRpc({ vi }),
+      'sources.importCapability': () => Promise.resolve(visionCapability),
+      'sources.sourceProcessing': rpc.processing,
+      'workflows.executions': rpc.executions
+    };
+
+    rpc.processing.mockReturnValue(processing('request-1'));
+    rpc.executions.mockResolvedValue({ items: [execution({ failureKind: kind })], next: null });
+    client['sources.currentExtraction'].mockResolvedValue(null);
+    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/sources/7?fromUploads=1', client);
+
+    const notice = within(
+      await screen.findByRole('alert', { name: copy.MaterialExtractionFailedTitle })
+    );
+
+    expect(notice.getByText(copy[message])).toBeInTheDocument();
+    expect(notice.getAllByRole('button').map((button) => button.textContent)).toEqual(
+      buttons.map((button) => copy[button])
+    );
+    expect(screen.queryByText(copy.SourceExtractionUnsupported)).toBeNull();
+  });
+
+test('explains a paused or failed extraction above the material and in its sidebar item', async ({
+  expect
+}) => {
+  const copy = catalogs.english;
+  const client = {
+    ...materialRpc({ vi }),
+    'sources.importCapability': () => Promise.resolve(visionCapability),
+    'sources.sourceProcessing': rpc.processing,
+    'workflows.executions': rpc.executions
+  };
+
+  rpc.processing.mockReturnValue(processing('request-1'));
+  rpc.executions.mockResolvedValue({
+    items: [
+      execution({
+        status: 'suspended',
+        outcome: null,
+        failureKind: null,
+        configurationWaitReason: 'config'
+      })
+    ],
+    next: null
+  });
+  client['sources.list'].mockResolvedValue({ items: [importedSource], next: null });
+  client['sources.currentExtraction'].mockResolvedValue(null);
+  const view = mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/sources/7?fromUploads=1',
+    client
+  );
+  const item = within(
+    await screen.findByRole('navigation', { name: copy.UploadedMaterials })
+  ).getByRole('link', { name: importedSource.name });
+
+  await waitFor(() =>
+    expect(item).toHaveAccessibleDescription(
+      expect.stringContaining(copy.MaterialExtractionWaitConfig)
+    )
+  );
+  expect(item).toHaveTextContent(copy.SidebarAiSettings);
+  // The short label of the same button is hidden by a container query the test page lacks.
+  expect(
+    screen.getByRole('button', { name: new RegExp(copy.AiReadinessOpenSettings) })
+  ).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  rpc.executions.mockResolvedValue({ items: [execution()], next: null });
+  await act(async () => {
+    await view.notify();
+  });
+  await waitFor(() =>
+    expect(item).toHaveAccessibleDescription(
+      expect.stringContaining(copy.SourceExtractionModelRejected)
+    )
+  );
+  expect(item).toHaveTextContent(copy.UploadedMaterialsFailed);
+});

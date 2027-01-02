@@ -110,7 +110,7 @@ test.each([
   const { result, rounds } = await writtenBy(hopeless);
 
   expect(rounds).toBe(MOST_ROUNDS);
-  expect(result).toMatchObject({ ok: false, kind: 'model_unavailable' });
+  expect(result).toMatchObject({ ok: false, kind: 'invalid_input' });
 });
 
 test('a writer that cannot be reached is not asked again', async () => {

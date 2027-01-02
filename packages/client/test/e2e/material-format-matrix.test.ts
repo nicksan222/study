@@ -160,7 +160,7 @@ test('Switch among fourteen material formats in one subject', async ({
 
       for (const format of ['pdf', 'png'] as const)
         await expect(
-          links.get(format)!.getByText(copy.UploadedMaterialsWaiting, { exact: true })
+          links.get(format)!.getByText(copy.SidebarAiSettings, { exact: true })
         ).toBeVisible();
 
       await expect(views.docx).toBeVisible();

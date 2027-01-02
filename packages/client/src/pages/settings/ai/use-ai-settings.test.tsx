@@ -99,7 +99,7 @@ function mount(
   vi.mocked(operations.loadAiSettings).mockResolvedValue({
     settings,
     providers: [],
-    status: { signedIn: Section === aiSettings.AiSettings, email: null, sharing: false }
+    status: { signedIn: Section === aiSettings.AiSettings, email: null, sharing: true }
   });
   const reads = {
     'auth.status': async () => (await operations.loadAiSettings()).status,
@@ -190,6 +190,30 @@ test('reports a provider catalog failure and retries without disabling model cho
   ).toBeEnabled();
   await userEvent.click(screen.getByRole('button', { name: catalogs.english.Retry }));
   expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(2);
+});
+
+test('a configuration that cannot be read is not reported as a failed update', async ({
+  expect
+}) => {
+  vi.mocked(operations.loadAiSettings).mockRejectedValueOnce(new Error('Unavailable'));
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiSettings);
+
+  expect(await screen.findByText(catalogs.english.AiReadinessUnavailable)).toBeVisible();
+  expect(screen.queryByText(catalogs.english.AiSettingsFailed)).not.toBeInTheDocument();
+});
+
+test('a change that cannot be saved is reported as a failed update', async ({ expect }) => {
+  vi.mocked(operations.saveAiSettings).mockRejectedValue(new Error('Unavailable'));
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiSettings);
+  const user = userEvent.setup();
+
+  await user.click(
+    await screen.findByRole('button', { name: new RegExp(catalogs.english.AiSettingsMedium) })
+  );
+  await user.click(await screen.findByRole('option', { name: /GPT-6\.1 Sol/ }));
+  // The open model picker repeats the status of the page beneath it.
+  expect(await screen.findAllByText(catalogs.english.AiSettingsFailed)).not.toHaveLength(0);
+  expect(screen.queryByText(catalogs.english.AiReadinessUnavailable)).not.toBeInTheDocument();
 });
 
 test('saves a canonical model change while preserving the other tiers', async ({ expect }) => {
@@ -355,6 +379,26 @@ test('a cancelled completion cannot clear or close its replacement sign-in', asy
     screen.getByRole('status', { name: catalogs.english.AiSettingsWaiting })
   ).toBeInTheDocument();
   expect(popup.close).not.toHaveBeenCalled();
+});
+
+test('allowing plan use asks ChatGPT for consent again', async ({ expect }) => {
+  browserWindow({ vi });
+  pendingSignIn({ vi });
+  mount({ vi, rpcTestTransport, render });
+  vi.mocked(operations.loadAiSettings).mockResolvedValue({
+    settings,
+    providers: [],
+    status: { signedIn: true, email: 'learner@example.com', sharing: false }
+  });
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: catalogs.english.AiSettingsAllowPlan })
+  );
+  await waitFor(() =>
+    expect(operations.startChatGptSignIn).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'chatgpt', reconsent: true })
+    )
+  );
 });
 
 test('unsupported browser origins show localized sign-in guidance and close the blank tab', async ({

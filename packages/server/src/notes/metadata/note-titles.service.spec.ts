@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { DatabaseService } from '#core/database';
 import { OutboxDispatcher } from '#core/outbox';
 import { WorkflowControlService } from '#core/workflows';
-import { note_deletions, workflow_instances, workflowEvents } from '#schema';
+import { note_deletions, note_reply_requests, workflow_instances, workflowEvents } from '#schema';
 
 import { noteExcerpt } from '../context/support/excerpt.ts';
 import { NoteBackupService } from '../library/note-backup.service.ts';
@@ -264,6 +264,64 @@ describe('note authoring', () => {
     expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
       JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }),
       JSON.stringify({ text: 'Mitosis splits one nucleus into two.' })
+    ]);
+  });
+
+  test.each([
+    { run: { status: 'running' }, activity: 'answering' },
+    { run: { status: 'suspended', custom_status: null }, activity: 'answering' },
+    { run: { status: 'suspended', custom_status: '"drafting"' }, activity: 'answering' },
+    { run: { status: 'suspended', custom_status: '"auth"' }, activity: 'waiting' },
+    { run: { status: 'suspended', custom_status: '"config"' }, activity: 'waiting' },
+    { run: { status: 'suspended', custom_status: '"model_unavailable"' }, activity: 'waiting' },
+    {
+      run: { status: 'suspended', custom_status: '"auth"', cancel_requested: 1 },
+      activity: 'answering'
+    },
+    { run: { status: 'completed' }, activity: 'idle' }
+  ] as const)('summarizes a reply run $run as $activity', async ({ run, activity }) => {
+    const { notes, database } = await open();
+    const note = await notes.create({ title: 'Mitosis' });
+
+    const question = await notes.postMessage({
+      noteId: note.id,
+      text: 'How do cells divide?',
+      requestReply: false
+    });
+
+    await database.transaction([], async (tx) => {
+      await tx
+        .insert(note_reply_requests)
+        .values({
+          request_id: 'request',
+          note_id: note.id,
+          version_id: question.activeVersionId!,
+          snapshot: '{}'
+        })
+        .run();
+      await tx
+        .insert(workflow_instances)
+        .values({
+          id: 'reply',
+          workflow: 'notes.reply',
+          version: 1,
+          signal_cursor: 0,
+          created_at: 1_000_000,
+          updated_at: 1_000_000,
+          input: JSON.stringify({
+            event: { type: 'ReplyRequested', noteId: String(note.id), correlationId: 'request' }
+          }),
+          ...run
+        })
+        .run();
+    });
+
+    expect((await notes.noteSummaries()).items).toStrictEqual([
+      expect.objectContaining({
+        id: note.id,
+        activity,
+        running: activity === 'answering'
+      })
     ]);
   });
 

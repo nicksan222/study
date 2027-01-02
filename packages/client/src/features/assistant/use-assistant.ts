@@ -3,6 +3,7 @@ import type { NoteId, ChatMessage, Note, Execution } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
+import { providerRefusal, settingsOffered } from '#client/lib/ai-failure.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
@@ -26,7 +27,7 @@ export function useAssistant(scope?: NoteId) {
     })
   );
   const mutation = useMutation(orpc.notes.assistantAsk.mutationOptions());
-  const cancel = useMutation(orpc.workflows.cancelExecution.mutationOptions());
+  const stop = useReplyStop(execution, busy);
   const blocked = sendBlocked(readiness, busy, mutation.isPending, history.isSuccess);
 
   return {
@@ -50,14 +51,7 @@ export function useAssistant(scope?: NoteId) {
     },
     messages: reply.messages,
     busy,
-    canStop: busy && cancellable(execution),
-    stop: () => {
-      if (execution?.canCancel)
-        void cancel.mutateAsync({ id: execution.id, mode: 'safe' }).catch(() => {});
-    },
-    stopping: cancel.isPending || execution?.status === 'cancelling',
-    pending: reply.pending,
-    requestId: reply.requestId,
+    ...stop,
     execution,
     history,
     note,
@@ -66,11 +60,14 @@ export function useAssistant(scope?: NoteId) {
     draft: draft.text,
     readiness,
     blocked,
-    error: [note, history, mutation, provenance, work, cancel].find((result) => result.error)
-      ?.error,
+    error: note.error ?? history.error,
+    sendError: mutation.error,
+    setupExplained:
+      busy ||
+      [execution?.failureKind, providerRefusal(mutation.error)].some((kind) =>
+        settingsOffered(readiness, kind)
+      ),
     retry: () => {
-      if (mutation.isError) mutation.reset();
-
       [note, history, latest, provenance, work, context].forEach((query) => query.refetch());
     },
     setDraft: (text: string) => {
@@ -136,6 +133,7 @@ function useReplyState(noteId: NoteId | undefined) {
   const pending = latest.data?.items.findLast(pendingReply);
   const provenance = useAssistantReply(pending);
   const requestId = provenance.data?.state === 'available' ? provenance.data.requestId : undefined;
+  const retired = provenance.isSuccess && !requestId;
   const work = useQuery(
     orpc.workflows.executions.queryOptions({
       input: requestId ? { correlationId: requestId, limit: 1 } : skipToken
@@ -152,7 +150,22 @@ function useReplyState(noteId: NoteId | undefined) {
     requestId,
     work,
     execution,
-    busy: replyBusy(pending, execution)
+    busy: !retired && replyBusy(pending, execution)
+  };
+}
+
+/** Stops the execution that is writing a reply. */
+function useReplyStop(execution: Execution | undefined, busy: boolean) {
+  const cancel = useMutation(orpc.workflows.cancelExecution.mutationOptions());
+
+  return {
+    canStop: busy && cancellable(execution),
+    stop: () => {
+      if (execution?.canCancel)
+        void cancel.mutateAsync({ id: execution.id, mode: 'safe' }).catch(() => {});
+    },
+    stopping: cancel.isPending || execution?.status === 'cancelling',
+    stopFailed: busy && cancel.isError
   };
 }
 

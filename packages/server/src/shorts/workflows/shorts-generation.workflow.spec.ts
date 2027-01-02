@@ -61,6 +61,7 @@ const script = (title: string, claim = 'Venus spins backwards'): WrittenScript =
 
 async function openWith(model: FakeModel) {
   const app = await createTestApp({
+    account: { subject: 'student', clientId: 'study', refreshToken: 'test', sharing: true },
     configure: (builder) => {
       overrideModels(builder, { medium: model });
     }
@@ -516,7 +517,7 @@ test('a request with no usable script fails and can be asked for again', async (
 
   expect(items).toEqual([]);
   expect(await app.client.shorts.requests()).toMatchObject([
-    { id: requestId, status: 'failed', errorKind: 'model_unavailable' }
+    { id: requestId, status: 'failed', errorKind: 'invalid_input' }
   ]);
   // One plan and every round a script is allowed: each of them is paid for, so there is an end.
   expect(prompts).toHaveLength(1 + MOST_ROUNDS);

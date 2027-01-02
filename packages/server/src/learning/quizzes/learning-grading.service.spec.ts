@@ -188,6 +188,10 @@ test('blank recall persists, hides answers, filters kinds and settles a grade af
     learnerAnswer: 'mitochondrion'
   });
   expect((await learning.finishQuiz({ attemptId: attempt.id })).scoring.complete).toBe(false);
+  const lastAttempt = async () =>
+    (await learning.materialProgress({ materialIds: [material.id] }))[0]?.lastAttempt;
+
+  expect(await lastAttempt()).toBeNull();
   const publishGrade = async (score: number, feedback: string) =>
     learning.publishGrade({
       attemptId: attempt.id,
@@ -198,6 +202,7 @@ test('blank recall persists, hides answers, filters kinds and settles a grade af
     });
 
   await publishGrade(1, 'Correct.');
+  expect(await lastAttempt()).toStrictEqual({ correct: 1, total: 1 });
   expect(await learning.attempt({ attemptId: attempt.id })).toMatchObject({
     status: 'completed',
     scoring: { score: 1 },

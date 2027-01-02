@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ExecutionCursor } from '@study/server/api';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
 import type { MessageId, NoteId, VersionId } from '#api/ids';
 import {
@@ -23,6 +24,7 @@ import {
   workflow_instances,
   workflowEvents
 } from '#schema';
+import { configurationWaitReasonSchema } from '#workflows/api';
 
 import type { QuestionVersionInput } from '../dto/message-inputs.dto.ts';
 import type { QuestionClassification } from '../entities/chat-message.entity.ts';
@@ -251,28 +253,33 @@ export class NoteAuthoringRepository {
         AND NOT EXISTS(SELECT 1 FROM page_retirements r WHERE r.version_id=v.id))
     )`;
     const runCorrelation = executionEventCorrelationId(sql`w.input`);
-    const generating = sql`EXISTS (
+    // Agents also report ordinary progress as the custom status, so only the wait reasons count.
+    const waiting = sql`(w.status = 'suspended' AND w.cancel_requested = 0
+      AND COALESCE(json_extract(w.custom_status, '$'), '') IN ${configurationWaitReasonSchema.options})`;
+    const active = sql`(w.status IN ('running', 'suspended') AND NOT ${waiting})`;
+    const generating = (run: SQL) => sql`EXISTS (
       SELECT 1 FROM page_transform_requests gr
       JOIN workflow_instances w ON ${runCorrelation} = gr.id
       WHERE gr.note_id = ${ownerNote} AND gr.cancelled = 0 AND gr.result_version_id IS NULL
-        AND w.status IN ('running', 'suspended')
+        AND ${run}
     )`;
-    const answering = sql`EXISTS (
+    const answering = (run: SQL) => sql`EXISTS (
       SELECT 1 FROM note_reply_requests rr
       JOIN workflow_instances w ON ${runCorrelation} = rr.request_id
-      WHERE rr.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
+      WHERE rr.note_id = ${ownerNote} AND ${run}
     )`;
-    const processing = sql`EXISTS (
+    const processing = (run: SQL) => sql`EXISTS (
       SELECT 1 FROM messages msg JOIN message_parts part ON part.message_id = msg.id
       JOIN source_processing sp ON sp.source_id = part.source_id
       JOIN workflow_instances w ON ${runCorrelation} = sp.request_id
-      WHERE msg.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
+      WHERE msg.note_id = ${ownerNote} AND ${run}
         AND (sp.published_request_id IS NULL OR sp.published_request_id != sp.request_id)
     )`;
     const activity = sql<SummaryRow['activity']>`CASE
-      WHEN ${generating} THEN 'generating'
-      WHEN ${answering} THEN 'answering'
-      WHEN ${processing} THEN 'processing'
+      WHEN ${generating(active)} THEN 'generating'
+      WHEN ${answering(active)} THEN 'answering'
+      WHEN ${processing(active)} THEN 'processing'
+      WHEN ${or(generating(waiting), answering(waiting), processing(waiting))} THEN 'waiting'
       ELSE 'idle' END`;
     const text = sql<string | null>`substr(COALESCE((
       SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}

@@ -1,20 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { AgentRule } from '@study/server/api';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { Agent } from '#core/ai';
 import type { AgentPart } from '#core/ai';
 
-import { visionTranscriptionOutputSchema } from '../dto/vision-transcription.dto.ts';
-
-/** The pages to transcribe: a PDF or an image, as base64 with its media type. */
-export const visionTranscriptionInput = z.object({
-  prompt: z.string().min(1),
-  data: z.base64().min(1),
-  mediaType: z.string().regex(/^(application\/pdf|image\/[a-z0-9.+-]+)$/)
-});
-
-export type VisionTranscriptionInput = z.infer<typeof visionTranscriptionInput>;
+import {
+  visionTranscriptionInput,
+  visionTranscriptionOutputSchema
+} from '../dto/vision-transcription.dto.ts';
+import type { VisionTranscriptionInput } from '../dto/vision-transcription.dto.ts';
 
 export type VisionTranscription = z.infer<typeof visionTranscriptionOutputSchema>;
 

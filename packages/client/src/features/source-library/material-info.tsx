@@ -6,8 +6,7 @@ import {
   DurationIcon,
   ErrorIcon,
   HistoryIcon,
-  InfoIcon,
-  RetryIcon
+  InfoIcon
 } from '@study/icons';
 import { mediaSize, secondsTaken } from '@study/localization';
 import type { ExactExtraction, Source, SourceId } from '@study/server/api';
@@ -24,14 +23,16 @@ import {
 } from '@study/ui';
 import type { ReactNode } from 'react';
 
+import { ConfigurationWait } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 
 import { omissionLabels, RetainedDocumentPreview } from '../document-presentation';
+import { ExtractionFailureActions } from './extraction-failure-actions';
+import { extractionWaits } from './extraction-job';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionDetails } from './extraction-job-view';
 import { OriginalDownload } from './original-download';
-import { ProcessingRetry } from './processing-retry';
 
 type Extraction = ExactExtraction;
 
@@ -187,10 +188,17 @@ function ExtractedTextOmissions({
   );
 }
 
+/** The notice above the material explains a wait or provider failure; the row names the state. */
+function extractionRowLabel(job: ExtractionJob) {
+  if (job.status === 'complete') return 'MaterialExtractionReadyForAi';
+
+  return job.waitReason || job.providerFailure ? job.sidebar : job.summary;
+}
+
 function ExtractionRow({ job, onOpenText }: { job: ExtractionJob; onOpenText: () => void }) {
   const { t } = useI18n();
   const tone = extractionTone(job);
-  const label = job.status === 'complete' ? 'MaterialExtractionReadyForAi' : job.summary;
+  const label = extractionRowLabel(job);
 
   return (
     <SourceReader.InfoRow
@@ -297,15 +305,11 @@ export function MaterialInfo({
   );
 }
 
-/** Failed extraction is announced above the material with its recovery action. */
-export function ExtractionFailureNotice({
-  sourceId,
-  job
-}: {
-  sourceId: SourceId;
-  job: ExtractionJob;
-}) {
+/** Paused or failed extraction is explained above the material with its way out. */
+export function ExtractionNotice({ sourceId, job }: { sourceId: SourceId; job: ExtractionJob }) {
   const { t } = useI18n();
+
+  if (job.waitReason) return <ConfigurationWait reason={job.waitReason} labels={extractionWaits} />;
 
   if (job.status !== 'failed') return null;
 
@@ -313,15 +317,10 @@ export function ExtractionFailureNotice({
     <ErrorState
       layout="banner"
       title={t('MaterialExtractionFailedTitle')}
-      description={t('MaterialExtractionFailedBody')}
+      description={t(job.providerFailure?.message ?? 'MaterialExtractionFailedBody')}
       action={
         job.retryRevision !== undefined && (
-          <ProcessingRetry
-            sourceId={sourceId}
-            revision={job.retryRevision}
-            variant="outline"
-            icon={<RetryIcon aria-hidden="true" />}
-          />
+          <ExtractionFailureActions sourceId={sourceId} job={job} />
         )
       }
     />

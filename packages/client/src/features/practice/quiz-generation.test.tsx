@@ -223,20 +223,18 @@ test('retries generation only after the final dictation segment reaches its prom
 
   await waitFor(() => expect(generate).toBeEnabled());
   await user.click(generate);
-  const retry = await dialog.findByRole('button', { name: en.Retry });
-
-  expect(retry).toBeEnabled();
+  await dialog.findByRole('alert', { name: en.QuizGenerateError });
+  expect(generate).toBeEnabled();
   await user.click(dialog.getByText(en.PracticeCustomize));
   await user.click(await dialog.findByRole('button', { name: en.VoiceStart }));
   await user.click(await dialog.findByRole('button', { name: en.VoiceStop }));
   await waitFor(() => expect(transcribe).toHaveBeenCalledOnce());
   expect(generate).toBeDisabled();
-  expect(retry).toBeDisabled();
-  await user.click(retry);
+  await user.click(generate);
   expect(request).toHaveBeenCalledTimes(1);
   await act(async () => recognition.resolve({ text: 'Spoken instructions' }));
-  await waitFor(() => expect(retry).toBeEnabled());
-  await user.click(retry);
+  await waitFor(() => expect(generate).toBeEnabled());
+  await user.click(generate);
   await waitFor(() =>
     expect(request).toHaveBeenNthCalledWith(
       2,
@@ -245,24 +243,93 @@ test('retries generation only after the final dictation segment reaches its prom
   );
 });
 
-test('blocks generation while provider setup is needed', async ({ expect }) => {
+test('explains the missing provider setup from an enabled launcher', async ({ expect }) => {
   readiness.state = 'setup';
+  const rpc = rpcFixture({ vi });
+  const user = userEvent.setup();
 
-  try {
-    const rpc = rpcFixture({ vi });
+  materialFixtures.mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/practice/41?project=1',
+    rpc
+  );
+  const launcher = await screen.findByRole('button', { name: en.PracticeGenerateFromPages });
+
+  expect(launcher).toBeEnabled();
+  await user.click(launcher);
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+
+  expect(dialog.getByText(en.AiReadinessSetup)).toBeVisible();
+  expect(
+    dialog.getByRole('button', { name: new RegExp(en.AiReadinessOpenSettings) })
+  ).toBeEnabled();
+  expect(dialog.getByRole('button', { name: en.PracticeGenerateStart })).toBeDisabled();
+  expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
+});
+
+for (const { option, title, operation } of [
+  {
+    option: en.SidebarQuiz,
+    title: en.QuizGenerateError,
+    operation: 'materials.requestMaterialGeneration'
+  },
+  {
+    option: en.PracticeStudyNotes,
+    title: en.PracticeStudyNotesError,
+    operation: 'pages.generateStudyNotes'
+  },
+  { option: en.WrittenExam, title: en.WrittenExamStartError, operation: 'materials.writtenExam' }
+] as const)
+  test(`names the provider problem when ${option} cannot start`, async ({ expect }) => {
+    const request = vi.fn(() => Promise.reject(new StudyError('config', 'No model')));
+    const user = userEvent.setup();
 
     materialFixtures.mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/practice/41?project=1',
-      rpc
+      { ...rpcFixture({ vi }), [operation]: request }
     );
-    expect(
-      await screen.findByRole('button', { name: en.PracticeGenerateFromPages })
-    ).toBeDisabled();
-    expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
-  } finally {
-    readiness.state = 'ready';
-  }
+    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+    const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+
+    await user.click(dialog.getByRole('radio', { name: option }));
+    const start = dialog.getByRole('button', {
+      name: option === en.WrittenExam ? en.WrittenExamStart : en.PracticeGenerateStart
+    });
+
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
+    const failure = within(await dialog.findByRole('alert', { name: title }));
+
+    expect(failure.getByText(en.AiFailureConfig)).toBeVisible();
+    expect(failure.getByRole('button', { name: en.AiReadinessOpenSettings })).toBeEnabled();
+    expect(dialog.queryByRole('button', { name: en.Retry })).not.toBeInTheDocument();
+    await user.click(start);
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  });
+
+test('does not blame the provider when a queued request never reached it', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
+  const user = userEvent.setup();
+
+  rpc['materials.requestMaterialGeneration'].mockRejectedValue(
+    new StudyError('transient', 'Transport failed')
+  );
+  materialFixtures.mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/practice/41?project=1',
+    rpc
+  );
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+
+  await user.click(dialog.getByRole('button', { name: en.PracticeGenerateStart }));
+  const failure = within(await dialog.findByRole('alert', { name: en.QuizGenerateError }));
+
+  expect(failure.queryByText(en.AiFailureTransient)).not.toBeInTheDocument();
+  expect(
+    failure.queryByRole('button', { name: en.AiReadinessOpenSettings })
+  ).not.toBeInTheDocument();
 });
 
 test('requires a subject before offering practice generation', async ({ expect }) => {
@@ -327,7 +394,7 @@ test('keeps a rejected start recoverable without closing the dialog', async ({ e
   await within(dialog).findByText(en.QuizGenerateError);
   expect(within(dialog).getByRole('radio', { name: en.SidebarQuiz })).toBeEnabled();
   expect(within(dialog).queryByText(en.QuizGenerating)).toBeNull();
-  await user.click(within(dialog).getByRole('button', { name: en.Retry }));
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
   await waitFor(() =>
     expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
   );

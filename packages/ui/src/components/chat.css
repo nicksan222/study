@@ -371,6 +371,9 @@
   padding-inline-start: 0;
   color: var(--foreground);
 }
+.workspace-desk-board .chat-message > .ui-notice {
+  margin-block-start: 0.75rem;
+}
 .workspace-desk-board .chat-message > .study-thinking {
   width: 100%;
   margin-inline-start: 0;

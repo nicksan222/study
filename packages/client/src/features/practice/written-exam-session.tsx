@@ -1,6 +1,6 @@
 import { AssistantMessageIcon, BackIcon, CompletedIcon, HelpIcon, SendIcon } from '@study/icons';
 import { writtenExamAnswerLimit } from '@study/server/api';
-import type { WrittenExamInput, WrittenExamResult } from '@study/server/api';
+import type { ErrorKind, WrittenExamInput, WrittenExamResult } from '@study/server/api';
 import {
   AiActivity,
   Bubble,
@@ -13,7 +13,6 @@ import {
   DialogHeading,
   DialogPopup,
   Disclosure,
-  ErrorState,
   Message,
   MessageContent,
   MessageHeader,
@@ -27,14 +26,7 @@ import {
   WorkspaceCard,
   WorkspaceSurface
 } from '@study/ui';
-import {
-  Link,
-  Navigate,
-  useBlocker,
-  useNavigate,
-  useRouter,
-  useSearch
-} from '@tanstack/react-router';
+import { Link, Navigate, useBlocker, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
@@ -44,6 +36,7 @@ import { toStudyError } from '#client/lib/api/errors.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { EvidenceList } from './material-sources';
+import { modelFailureCause, RequestFailure } from './request-failure';
 import { PracticeWorkspace } from './workspace';
 import { useWrittenExamRequest } from './written-exam-request';
 import { useWrittenExamOpening } from './written-exam-state';
@@ -84,18 +77,19 @@ function requestStep(
 }
 
 function useExamConversation(opening: ExamOpening) {
-  const readiness = useAiReadiness('medium', 'chatgpt');
+  const readiness = useAiReadiness('medium');
   const turn = useWrittenExamRequest();
   const [history, setHistory] = useState<ExamTurn[]>([]);
   const [current, setCurrent] = useState<Prompt>({ question: opening.question });
   const [summary, setSummary] = useState<Summary>();
   const [answer, setAnswer] = useState('');
   const [pending, setPending] = useState<Action>();
+  const [attempted, setAttempted] = useState<Action>('answer');
   const composer = useRef<HTMLTextAreaElement>(null);
   const draft = answer.trim();
   const blocked = pending !== undefined || readiness !== 'ready';
-  const error = turn.isError ? toStudyError(turn.error).kind : undefined;
-  const sourceUnavailable = error === 'invalid_input' || error === 'not_found';
+  const failure = turn.isError ? toStudyError(turn.error).kind : undefined;
+  const needsDraft = attempted === 'answer' || attempted === 'submit-and-finish';
 
   const advance = async (kind: Action) => {
     if (blocked || turn.busy()) return;
@@ -105,6 +99,7 @@ function useExamConversation(opening: ExamOpening) {
     if (!step || step.kind === 'start') return;
 
     setPending(kind);
+    setAttempted(kind);
 
     if (kind === 'answer') composer.current?.focus({ preventScroll: true });
     else composer.current?.blur();
@@ -142,8 +137,11 @@ function useExamConversation(opening: ExamOpening) {
     readiness,
     blocked,
     pending,
-    failed: error !== undefined,
-    sourceUnavailable,
+    failure,
+    retry: {
+      onClick: () => void advance(attempted),
+      disabled: blocked || (needsDraft && !draft)
+    },
     advance
   };
 }
@@ -165,7 +163,6 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
   const { t } = useI18n();
   const model = useExamConversation(opening);
   const router = useRouter();
-  const navigate = useNavigate();
   const page = useRef<HTMLElement>(null);
   const owner = useListedSubject(opening.projectId);
   const active = !model.summary;
@@ -210,7 +207,7 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
           ) : (
             <>
               <ExamThread model={model} leave={leave} />
-              <ExamComposer model={model} openSettings={() => void navigate({ to: '/settings' })} />
+              <ExamComposer model={model} />
             </>
           )}
         </Practice.ExamSession>
@@ -292,7 +289,7 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
 
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
     followedTop.current = scroller.scrollTop;
-  }, [model.current, model.pending, model.failed]);
+  }, [model.current, model.pending, model.failure]);
 
   useEffect(() => {
     const scroller = viewport.current;
@@ -348,23 +345,9 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
                   <AiActivity label={t('WrittenExamThinking')} />
                 </MessageScrollerItem>
               )}
-              {model.failed && !model.pending && (
+              {model.failure && !model.pending && (
                 <MessageScrollerItem>
-                  <ErrorState
-                    layout="inline"
-                    title={t(
-                      model.sourceUnavailable
-                        ? 'WrittenExamSourceUnavailable'
-                        : 'WrittenExamTurnError'
-                    )}
-                    action={
-                      model.sourceUnavailable && (
-                        <Button size="sm" variant="outline" onClick={leave}>
-                          {t('WrittenExamExit')}
-                        </Button>
-                      )
-                    }
-                  />
+                  <TurnFailure model={model} kind={model.failure} leave={leave} />
                 </MessageScrollerItem>
               )}
             </MessageScrollerContent>
@@ -373,6 +356,40 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
         </MessageScroller>
       </MessageScrollerProvider>
     </Practice.ExamBody>
+  );
+}
+
+function TurnFailure({
+  model,
+  kind,
+  leave
+}: {
+  model: Conversation;
+  kind: ErrorKind;
+  leave: () => void;
+}) {
+  const { t } = useI18n();
+  const { readiness, retry } = model;
+
+  if (kind === 'not_found')
+    return (
+      <RequestFailure
+        title={t('WrittenExamSourceUnavailable')}
+        kind={kind}
+        readiness={readiness}
+        retry={retry}
+        alternative={{ label: t('WrittenExamExit'), onClick: leave }}
+      />
+    );
+
+  return (
+    <RequestFailure
+      title={t('WrittenExamTurnError')}
+      cause={modelFailureCause(kind)}
+      kind={kind}
+      readiness={readiness}
+      retry={retry}
+    />
   );
 }
 
@@ -471,7 +488,7 @@ function ExamAside({
   );
 }
 
-function ExamComposer({ model, openSettings }: { model: Conversation; openSettings: () => void }) {
+function ExamComposer({ model }: { model: Conversation }) {
   const { t } = useI18n();
 
   return (
@@ -506,11 +523,7 @@ function ExamComposer({ model, openSettings }: { model: Conversation; openSettin
           <SendIcon aria-hidden="true" />
         </WorkspaceSurface.ComposerSubmit>
       </ComposerSurface.Root>
-      <AiReadinessNotice
-        state={model.readiness}
-        setupLabel={t('WrittenExamChatGptSetup')}
-        onOpenSettings={openSettings}
-      />
+      <AiReadinessNotice tier="medium" state={model.readiness} />
     </Practice.ExamAnswer>
   );
 }

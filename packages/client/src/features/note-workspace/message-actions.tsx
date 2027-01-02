@@ -5,8 +5,7 @@ import {
   RefineIcon,
   AcceptIcon,
   ArchiveIcon,
-  ConvertToTextIcon,
-  InfoIcon
+  ConvertToTextIcon
 } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
 import type { VersionId } from '@study/server/api';
@@ -14,7 +13,6 @@ import {
   Button,
   ChatMessageActionToolbar,
   Dialog,
-  DialogTrigger,
   DialogPopup,
   DialogHeading,
   Loading,
@@ -81,12 +79,7 @@ export function MessageActions({
             version.id !== props.versionId
         )
         .map((version) => (
-          <PendingMessageWork
-            key={String(version.id)}
-            noteId={props.message.noteId}
-            messageId={props.message.id}
-            versionId={version.id}
-          />
+          <PendingMessageWork key={String(version.id)} message={props.message} version={version} />
         ))}
       {props.message.versions
         .filter((version) => version.origin === 'convert' && version.status === 'failed')
@@ -184,7 +177,6 @@ function MessageToolbar({
         icon={<AcceptIcon size={16} aria-hidden="true" />}
       />
       <MessageConversionButton model={model} />
-      <MessageAvailability model={model} />
       {questionAction}
       <MessageArchiveButton model={model} />
       <MessageDeletion
@@ -199,41 +191,11 @@ function MessageToolbar({
   );
 }
 
-function MessageAvailability({ model }: { model: MessageActionsModel }) {
-  const { t, readiness, conversion } = model;
-  const conversionNotice =
-    conversion.available && conversion.readiness !== 'ready' && conversion.readiness !== readiness;
-
-  if (readiness === 'ready' && !conversionNotice) return null;
-
-  return (
-    <Dialog>
-      <DialogTrigger
-        render={<Button size="icon-sm" variant="ghost-muted" />}
-        aria-label={t('NoteAiAvailability')}
-      >
-        <InfoIcon size={16} aria-hidden="true" />
-        <Notebook.ActionLabel>{t('NoteAiAvailability')}</Notebook.ActionLabel>
-      </DialogTrigger>
-      <DialogPopup closeLabel={t('Close')}>
-        <DialogHeading title={t('NoteAiAvailability')} density="compact" />
-        <WorkspaceSurface.ContextDialogBody>
-          <AiReadinessNotice state={readiness} />
-          {conversionNotice && (
-            <>
-              <Notebook.SectionTitle>{t('NoteConvertText')}</Notebook.SectionTitle>
-              <AiReadinessNotice state={conversion.readiness} />
-            </>
-          )}
-        </WorkspaceSurface.ContextDialogBody>
-      </DialogPopup>
-    </Dialog>
-  );
-}
-
 /** Exposes the conversion action with the same pointer and keyboard help as other actions. */
 function MessageConversionButton({ model }: { model: MessageActionsModel }) {
-  if (!model.conversion.available) return null;
+  const { available, blocked, mutation, request } = model.conversion;
+
+  if (!available) return null;
 
   return (
     <Tooltip>
@@ -246,18 +208,19 @@ function MessageConversionButton({ model }: { model: MessageActionsModel }) {
               !model.active ||
               model.blocked ||
               !!model.draft.mode ||
-              model.conversion.readiness !== 'ready' ||
-              model.conversion.blocked ||
-              model.conversion.mutation.isPending
+              request.disabled ||
+              blocked ||
+              mutation.isPending
             }
-            onClick={model.conversion.convert}
+            aria-haspopup={request.popup}
+            onClick={request.run}
           />
         }
       >
         <ConvertToTextIcon size={16} aria-hidden="true" />
         <Notebook.ActionLabel>{model.t('NoteConvertText')}</Notebook.ActionLabel>
       </TooltipTrigger>
-      <TooltipPopup role="tooltip">{model.t('NoteConvertText')}</TooltipPopup>
+      <TooltipPopup role="tooltip">{model.t(request.reason ?? 'NoteConvertText')}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -317,12 +280,7 @@ function MessageActionButton({
           <Button
             size="sm"
             variant="ghost"
-            disabled={
-              disabled ||
-              model.blocked ||
-              !!model.draft.mode ||
-              (mode !== 'edit' && mode !== 'activate' && model.readiness !== 'ready')
-            }
+            disabled={disabled || model.blocked || !!model.draft.mode}
             onClick={() => model.open(mode)}
           />
         }
@@ -336,7 +294,7 @@ function MessageActionButton({
 }
 
 function MessageEditDialog({ model }: { model: MessageActionsModel }) {
-  const { draft, t, patch } = model;
+  const { draft, t } = model;
   const labels = {
     edit: 'NoteEditNote',
     improve: 'NoteImprove',
@@ -351,7 +309,7 @@ function MessageEditDialog({ model }: { model: MessageActionsModel }) {
     <Dialog
       open={!!draft.mode && draft.mode !== 'edit'}
       onOpenChange={(open) => {
-        if (!open && !draft.attempt) patch({ mode: undefined });
+        if (!open) model.dismiss();
       }}
     >
       <DialogPopup
@@ -369,13 +327,7 @@ function MessageEditDialog({ model }: { model: MessageActionsModel }) {
           title={<> {t(draft.mode ? labels[draft.mode] : 'NoteItemActions')} </>}
           description={
             <>
-              {t(
-                draft.mode === 'edit'
-                  ? 'NoteEditHelp'
-                  : draft.mode === 'activate'
-                    ? 'NoteActivateHelp'
-                    : messageScope(draft.mode)
-              )}
+              {t(messageModeHelp(draft.mode))}
               {' · '}
               {t('ReaderVersion')} {String(draft.targetNumber ?? '')}
             </>
@@ -383,7 +335,11 @@ function MessageEditDialog({ model }: { model: MessageActionsModel }) {
         />
         <WorkspaceSurface.ContextDialogBody>
           {draft.mode && draft.mode !== 'edit' && draft.mode !== 'activate' && (
-            <AiReadinessNotice state={model.readiness} />
+            <AiReadinessNotice
+              tier="medium"
+              state={model.readiness}
+              failure={draft.error === undefined ? undefined : toStudyError(draft.error).kind}
+            />
           )}
           <MessageEditor model={model} />
           <MessageRecovery model={model} />
@@ -425,12 +381,7 @@ function MessageEditor({ model }: { model: MessageActionsModel }) {
           >
             {t(messageActionLabel(draft.mode))}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!!draft.attempt}
-            onClick={() => patch({ mode: undefined })}
-          >
+          <Button size="sm" variant="ghost" disabled={!!draft.attempt} onClick={model.dismiss}>
             {t('NoteCancel')}
           </Button>
         </Notebook.Actions>
@@ -536,7 +487,11 @@ function messageActionDisabled({
   return false;
 }
 
-function messageScope(mode: MessageActionsModel['draft']['mode']) {
+function messageModeHelp(mode: MessageActionsModel['draft']['mode']) {
+  if (mode === 'edit') return 'NoteEditHelp';
+
+  if (mode === 'activate') return 'NoteActivateHelp';
+
   if (mode === 'ask') return 'NoteItemAskScope';
 
   if (mode === 'answer') return 'NoteItemReanswerScope';

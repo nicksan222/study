@@ -1,6 +1,7 @@
 import { sequenceNames, shortStyles } from '@study/server/api';
-import type { SequenceName, Short, ShortStyle } from '@study/server/api';
+import type { ErrorKind, SequenceName, Short, ShortStyle } from '@study/server/api';
 
+import { aiFailures } from '#client/lib/ai-failure.tsx';
 import type { useI18n } from '#client/lib/i18n.tsx';
 
 type I18n = ReturnType<typeof useI18n>;
@@ -23,6 +24,17 @@ const sequenceLabels = {
   full_list: 'ShortsSequenceFullList',
   picture_tour: 'ShortsSequencePictureTour'
 } as const satisfies Record<SequenceName, string>;
+
+/** Why a request for shorts was not written. */
+export const shortsFailures = {
+  ...aiFailures,
+  cancelled: 'PracticeGenerationFailureCancelled',
+  internal: 'ShortsFailureInternal',
+  invalid_input: 'ShortsFailureInvalidInput',
+  not_enough: 'ShortsFailureNotEnough',
+  not_found: 'PracticeGenerationFailureNotFound',
+  unsupported: 'ShortsFailureUnsupported'
+} as const satisfies Record<ErrorKind, string>;
 
 export const styleOptions = (t: I18n['t']) =>
   shortStyles.map((value) => ({ value, label: t(styleLabels[value]) }));

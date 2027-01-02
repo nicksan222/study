@@ -1,5 +1,5 @@
 import { catalogs } from '@study/localization';
-import { chatMessageSchema } from '@study/server/api';
+import { chatMessageSchema, StudyError } from '@study/server/api';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
@@ -9,6 +9,7 @@ import { readyVoiceStatus } from '#client/test/page-values.ts';
 import { test } from '#client/test/scenarios.tsx';
 
 import type { MessageActions as MessageActionsView } from './message-actions';
+import type * as MessageActionQueries from './message-actions.queries';
 import type * as NoteQueries from './note-workspace.queries';
 
 const copy = catalogs.english;
@@ -42,12 +43,17 @@ const message = chatMessageSchema.parse({
 
 let MessageActions: typeof MessageActionsView;
 
+let messageActionDraft: typeof MessageActionQueries.messageActionDraft;
+
 let execute: ReturnType<typeof vi.fn>;
 
+const readiness = { state: 'ready' };
+
 test.beforeEach(async ({ moduleMocks }) => {
+  readiness.state = 'ready';
   execute = vi.fn(async () => ({ requestId: 'dictated-instruction' }));
   moduleMocks.use(
-    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => 'ready' }))
+    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => readiness.state }))
   );
   moduleMocks.use(
     vi.doMock('#client/lib/host.ts', async (original) => ({
@@ -64,6 +70,7 @@ test.beforeEach(async ({ moduleMocks }) => {
     }))
   );
   ({ MessageActions } = await import('./message-actions'));
+  ({ messageActionDraft } = await import('./message-actions.queries'));
 });
 
 test.for([
@@ -76,7 +83,6 @@ test.for([
 ] as const)(
   'holds the $mode action until the dictated instruction can be included',
   async ({ mode, action, input }, { expect }) => {
-    const { messageActionDraft } = await import('./message-actions.queries');
     const recognition = Promise.withResolvers<{ text: string }>();
     const transcribe = vi.fn(() => recognition.promise);
     const fixture = rpcTestTransport(async (tag) => {
@@ -123,4 +129,85 @@ test.for([
     await waitFor(() => expect(execute).toHaveBeenCalledWith(expect.objectContaining(input)));
   }
 );
+
+function mountDialog(mode: 'improve' | 'ask') {
+  const fixture = rpcTestTransport(async (tag) => {
+    if (tag === 'voice.status') return readyVoiceStatus;
+
+    if (tag === 'settings.voiceSettings') return { filterSilence: true };
+
+    if (tag === 'notes.noteSelection') return { revision: 1n, targets: [] };
+
+    if (tag === 'notes.message') return message;
+
+    throw new Error(`Unexpected ${tag}`);
+  });
+
+  messageActionDraft(message.noteId, message.id).set({
+    mode,
+    targetVersionId: message.activeVersionId!,
+    targetText: 'Original field notes',
+    text: '',
+    instruction: 'Explain the water cycle.'
+  });
+  render(
+    <MessageActions message={message} versionId={message.activeVersionId!} onActive={() => {}} />,
+    { wrapper: fixture.wrapper }
+  );
+}
+
+test.for([
+  { kind: 'auth', mode: 'improve', action: copy.NoteApplyAction, cause: copy.AiFailureAuth },
+  { kind: 'config', mode: 'ask', action: copy.NoteAsk, cause: copy.AiFailureConfig }
+] as const)(
+  'lets the $mode dialog close after the provider refuses the request with $kind',
+  async ({ kind, mode, action, cause }, { expect }) => {
+    execute.mockRejectedValue(new StudyError(kind, 'Refused'));
+    mountDialog(mode);
+    const user = userEvent.setup();
+    const dialog = within(await screen.findByRole('dialog'));
+    const submit = dialog.getByRole('button', { name: action });
+
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+    expect(await dialog.findByText(cause)).toBeVisible();
+    expect(dialog.queryByText(copy.NoteItemActionUncertain)).toBeNull();
+    expect(dialog.queryByText(copy.NoteAskRetryHelp)).toBeNull();
+    expect(dialog.getByRole('button', { name: copy.AiReadinessOpenSettings })).toBeEnabled();
+    expect(submit).toBeEnabled();
+    await user.click(dialog.getByRole('button', { name: copy.NoteCancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(cause)).toBeNull();
+  }
+);
+
+test('says that the provider could not be checked beside an earlier refusal', async ({
+  expect
+}) => {
+  execute.mockImplementation(async () => {
+    readiness.state = 'unavailable';
+
+    throw new StudyError('auth', 'Refused');
+  });
+  mountDialog('improve');
+  const dialog = within(await screen.findByRole('dialog'));
+  const submit = dialog.getByRole('button', { name: copy.NoteApplyAction });
+
+  await userEvent.click(submit);
+  expect(await dialog.findByText(copy.AiFailureAuth)).toBeVisible();
+  expect(submit).toBeDisabled();
+  expect(dialog.getByText(copy.AiReadinessUnavailable)).toBeVisible();
+});
+
+test('keeps the dialog open while the outcome of a request is unconfirmed', async ({ expect }) => {
+  execute.mockRejectedValue(new StudyError('transient', 'Connection lost'));
+  mountDialog('improve');
+  const user = userEvent.setup();
+  const dialog = within(await screen.findByRole('dialog'));
+
+  await user.click(dialog.getByRole('button', { name: copy.NoteApplyAction }));
+  expect(await dialog.findByText(copy.NoteItemActionUncertain)).toBeVisible();
+  expect(dialog.getByRole('button', { name: copy.NoteCancel })).toBeDisabled();
+  expect(dialog.queryByRole('button', { name: copy.Close })).toBeNull();
+});
 import type * as Host from '#client/lib/host.ts';

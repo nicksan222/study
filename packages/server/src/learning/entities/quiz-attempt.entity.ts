@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { errorKindSchema } from '#api/errors';
 import {
   matchingDefinitionIdSchema,
   matchingTermIdSchema,
@@ -10,6 +11,7 @@ import {
   quizOrderingItemIdSchema,
   quizQuestionIdSchema
 } from '#api/ids';
+import { configurationWaitReasonSchema } from '#workflows/api';
 
 import { matchingAnswerSchema, orderingAnswerSchema } from './quiz-answer.entity.ts';
 
@@ -72,6 +74,20 @@ const resultFields = {
   grading: z.enum(['unanswered', 'ungraded', 'graded'])
 };
 
+/** Set on an ungraded written answer whose grade is paused or cannot arrive. */
+const gradingStateSchema = z.object({
+  configurationWaitReason: configurationWaitReasonSchema.optional(),
+  failureKind: errorKindSchema.optional()
+});
+
+export type GradingState = z.infer<typeof gradingStateSchema>;
+
+const textResultFields = {
+  ...resultFields,
+  ...gradingStateSchema.shape,
+  referenceAnswer: z.string().nullable()
+};
+
 const completedQuestionSchema = z.union([
   z.object({
     ...orderingQuestionFields,
@@ -89,12 +105,11 @@ const completedQuestionSchema = z.union([
       })
     )
   }),
-  z.object({ ...openQuestionFields, ...resultFields, referenceAnswer: z.string().nullable() }),
+  z.object({ ...openQuestionFields, ...textResultFields }),
   z.object({
     ...openQuestionFields,
     kind: z.literal('fill_blank'),
-    ...resultFields,
-    referenceAnswer: z.string().nullable()
+    ...textResultFields
   }),
   z.object({
     ...choiceQuestionFields,

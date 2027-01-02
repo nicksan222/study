@@ -36,8 +36,10 @@ export function ErrorState({
         <ErrorIcon aria-hidden="true" size={20} strokeWidth={1.5} />
       </div>
       <div className="ui-error-state-content">
-        <h2 id={id}>{title}</h2>
-        {description && <div className="ui-error-state-description">{description}</div>}
+        <div className="ui-error-state-text">
+          <h2 id={id}>{title}</h2>
+          {description && <div className="ui-error-state-description">{description}</div>}
+        </div>
         {action && <div className="ui-error-state-action">{action}</div>}
       </div>
     </section>

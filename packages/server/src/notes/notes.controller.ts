@@ -22,7 +22,6 @@ export class NotesController implements ContractImplementation<'notes'> {
     return this.notes.count(input);
   }
 
-  @RequiresAccount()
   mergeNotes(@Input() input: NotesInput<'mergeNotes'>) {
     return this.notes.mergeNotes(input);
   }
@@ -124,7 +123,6 @@ export class NotesController implements ContractImplementation<'notes'> {
     return this.notes.requestReply(input);
   }
 
-  @RequiresAccount()
   reanswer(@Input() input: NotesInput<'reanswer'>) {
     return this.notes.reanswer(input);
   }

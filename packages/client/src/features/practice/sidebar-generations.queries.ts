@@ -1,7 +1,10 @@
+import type { ErrorKind } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
-import { orpc } from '#client/lib/api/index.ts';
+import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { localFamily, useLocalCell } from '#client/lib/local-state.ts';
+import { useSetupCompleted } from '#client/lib/use-setup-completed.ts';
 
 const generationRetry = localFamily(
   (_requestId: string): { key: string; acknowledged: boolean } | null => null
@@ -23,6 +26,21 @@ export function useGenerationControls(requestId: string) {
   };
 }
 
+/** The kinds that say nothing about whether the server took the request. */
+const uncertain: readonly ErrorKind[] = ['transient', 'internal', 'cancelled'];
+
+/** Separates a retry that may still have been taken from one the server definitely declined. */
+function retryRejection(error: Error | null) {
+  const kind = error && toStudyError(error).kind;
+  const unconfirmed = kind !== null && uncertain.includes(kind);
+
+  return {
+    isError: unconfirmed,
+    /** Why the server definitely declined the retry. */
+    refusal: unconfirmed ? null : kind
+  };
+}
+
 /** An uncertain transport receipt retains its intent across navigation and caller remounts. */
 function useGenerationRetry(requestId: string) {
   const cell = generationRetry(requestId);
@@ -36,10 +54,14 @@ function useGenerationRetry(requestId: string) {
   const admitted = execution.data?.items[0];
   const failed = admitted?.outcome === 'failure';
   const waiting = !!attempt && !failed && (attempt.acknowledged || !!admitted);
+  const rejection = retryRejection(admitted ? null : operation.error);
+  const reconnected = useSetupCompleted(useAiReadiness('medium'), rejection.refusal);
 
   return {
     isPending: operation.isPending || waiting,
-    isError: operation.isError && !admitted,
+    isError: rejection.isError,
+    /** Completing the AI setup settles a refusal that asked for it. */
+    refusal: reconnected ? null : rejection.refusal,
     retry() {
       if (operation.isPending || waiting) return;
 

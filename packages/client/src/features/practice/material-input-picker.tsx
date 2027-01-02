@@ -1,3 +1,4 @@
+import type { StaticMessageKey } from '@study/localization';
 import { contentInputKey, hasTextualContent } from '@study/server/api';
 import type { ContentInput, ProjectId, Source, ExactExtraction, SourceId } from '@study/server/api';
 import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
@@ -146,7 +147,7 @@ function MaterialInput({
     loading,
     ready,
     extraction?.document.meta.pageCount,
-    job.status
+    job
   );
 
   return (
@@ -169,12 +170,19 @@ function MaterialInput({
   );
 }
 
+/** Says what keeps the material without text, so the disabled choice is not a dead end. */
+function missingTextReason(job: ReturnType<typeof useExtractionJob>): StaticMessageKey {
+  if (job.waitReason || job.providerFailure) return job.summary;
+
+  return job.status === 'failed' ? job.sidebar : 'PracticeMaterialNeedsExtraction';
+}
+
 function useMaterialDescription(
   sourceKind: Source['kind'],
   loading: boolean,
   ready: boolean | undefined,
   pages: number | null | undefined,
-  status: ReturnType<typeof useExtractionJob>['status']
+  job: ReturnType<typeof useExtractionJob>
 ): string {
   const { t, count } = useI18n();
   const kind = t(`sourceKind.${sourceKind}`);
@@ -191,7 +199,7 @@ function useMaterialDescription(
     return description.join(' · ');
   }
 
-  if (status === 'queued' || status === 'running') return t('PracticeMaterialExtracting');
+  if (job.status === 'queued' || job.status === 'running') return t('PracticeMaterialExtracting');
 
-  return `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
+  return `${kind} · ${t(missingTextReason(job))}`;
 }

@@ -1,14 +1,12 @@
 import { CancelIcon, RetryIcon } from '@study/icons';
 import type { ChatMessage, MessageVersion } from '@study/server/api';
 import {
-  RetryButton,
   Button,
   ContextMenu,
   ContextMenuItem,
   ContextMenuPopup,
   ContextMenuSeparator,
-  ContextMenuTrigger,
-  ErrorState
+  ContextMenuTrigger
 } from '@study/ui';
 
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
@@ -16,7 +14,7 @@ import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useFailedConversion } from './failed-conversion.queries';
-import { NoteError, NoteReadError } from './status';
+import { NoteError, NoteReadError, WorkFailure } from './status';
 
 /** Keeps failed work visible and recoverable without hiding the original note. */
 export function FailedMessageConversion({
@@ -27,36 +25,35 @@ export function FailedMessageConversion({
   version: MessageVersion;
 }) {
   const { t } = useI18n();
-  const { snapshot, mutation, canRetry, readiness } = useFailedConversion(message, version);
+  const { snapshot, mutation, canRetry, readiness, failureKind } = useFailedConversion(
+    message,
+    version
+  );
 
   return (
     <>
-      <AiReadinessNotice state={readiness} />
+      <AiReadinessNotice tier="tiny" state={readiness} failure={failureKind} />
       <ContextMenu>
         <ContextMenuTrigger render={<div />} onContextMenu={deferContextMenu}>
-          <ErrorState
-            title={t('NoteConversionFailed')}
-            description={t('NoteConversionFailedHelp')}
-            action={
-              <>
-                <RetryButton
-                  size="sm"
-                  variant="outline"
-                  disabled={!canRetry || mutation.isPending}
-                  onClick={() => mutation.mutate('retry')}
-                  label={t('Retry')}
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={mutation.isPending}
-                  onClick={() => mutation.mutate('discard')}
-                >
-                  {t('NoteDiscardConversion')}
-                </Button>
-              </>
-            }
-          />
+          <WorkFailure
+            work="convert"
+            kind={failureKind}
+            help={t('NoteConversionFailedHelp')}
+            retry={{
+              label: t('Retry'),
+              disabled: !canRetry || mutation.isPending,
+              onClick: () => mutation.mutate('retry')
+            }}
+          >
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate('discard')}
+            >
+              {t('NoteDiscardConversion')}
+            </Button>
+          </WorkFailure>
         </ContextMenuTrigger>
         <ContextMenuPopup>
           <ContextMenuItem

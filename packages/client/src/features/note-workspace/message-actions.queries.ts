@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { localFamily, useLocalCell } from '#client/lib/local-state.ts';
 
@@ -25,6 +25,31 @@ type Action = 'edit' | 'ask' | 'answer' | 'improve' | 'summarize' | 'instruction
 
 function requiresAi(action: Action) {
   return action !== 'edit' && action !== 'activate';
+}
+
+/**
+ * Whether a failed action certainly changed nothing: it never left, or the server turned it down.
+ * An edit or question whose base changed stays submitted, because its recovery compares the
+ * submitted text with the saved one.
+ */
+function refused(action: Action, error: unknown, sent: boolean) {
+  const { kind } = toStudyError(error);
+
+  if (kind === 'invalid_input') return action !== 'edit' && action !== 'ask';
+
+  if (!sent) return true;
+
+  switch (kind) {
+    case 'auth':
+    case 'config':
+    case 'model_unavailable':
+    case 'rate_limited':
+    case 'unsupported':
+    case 'not_found':
+      return true;
+    default:
+      return false;
+  }
 }
 
 type Attempt = {
@@ -91,14 +116,11 @@ export function useMessageActions({
   const active = versionId === message.activeVersionId;
   const blocked = !!draft.attempt || !!draft.pending || version?.status !== 'complete';
 
-  function canAct(action: Action) {
-    return !blocked && (!requiresAi(action) || readiness === 'ready');
-  }
-
-  async function runAttempt(attempt: Attempt) {
+  async function runAttempt(attempt: Attempt, sending: () => void) {
     let requestId: string | undefined;
 
     if (attempt.action === 'ask') {
+      sending();
       requestId = (await ask(attempt.askInput!)).requestId;
     } else {
       // These APIs target a message's active version, never a historical version.
@@ -106,6 +128,8 @@ export function useMessageActions({
 
       if (attempt.action !== 'activate' && latest.activeVersionId !== attempt.versionId)
         throw new StudyError('invalid_input', 'Active message version changed');
+
+      sending();
 
       if (attempt.action === 'edit') await editNote({ messageId: message.id, text: attempt.text });
       else if (attempt.action === 'activate')
@@ -127,6 +151,10 @@ export function useMessageActions({
   async function execute(attempt: Attempt) {
     if (cell.get().pending || (requiresAi(attempt.action) && readiness !== 'ready')) return;
 
+    // Resending an unconfirmed request cannot settle whether its first delivery was accepted.
+    const unconfirmed = cell.get().attempt === attempt;
+    let sent = false;
+
     patch({
       pending: true,
       attempt,
@@ -136,7 +164,9 @@ export function useMessageActions({
     });
 
     try {
-      const requestId = await runAttempt(attempt);
+      const requestId = await runAttempt(attempt, () => {
+        sent = true;
+      });
 
       patch({
         attempt: undefined,
@@ -148,14 +178,17 @@ export function useMessageActions({
 
       if (attempt.action === 'activate') onActive();
     } catch (error) {
-      patch({ error });
+      patch({
+        error,
+        ...(!unconfirmed && refused(attempt.action, error, sent) ? { attempt: undefined } : {})
+      });
     } finally {
       patch({ pending: false });
     }
   }
 
   function open(mode: Action) {
-    if (canAct(mode)) {
+    if (!blocked) {
       launcher.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       patch({
@@ -167,6 +200,7 @@ export function useMessageActions({
         text: version?.text ?? '',
         instruction: '',
         requestId: undefined,
+        error: undefined,
         ...(mode === 'edit' ? draft.pausedEdit : {})
       });
     }
@@ -182,9 +216,19 @@ export function useMessageActions({
     };
   }
 
+  /** Closes the action dialog, unless the outcome of its request is still unconfirmed. */
+  function dismiss() {
+    if (!draft.attempt) patch({ mode: undefined, error: undefined });
+  }
+
   function pauseEdit(position?: EditPosition) {
     if (!draft.attempt)
-      patch({ mode: undefined, position, pausedEdit: { ...editSnapshot(), position } });
+      patch({
+        mode: undefined,
+        position,
+        pausedEdit: { ...editSnapshot(), position },
+        error: undefined
+      });
   }
 
   function discardEdit() {
@@ -211,7 +255,9 @@ export function useMessageActions({
   }
 
   function submit() {
-    if (!draft.mode || !version || !canAct(draft.mode)) return;
+    if (!draft.mode || !version || blocked) return;
+
+    if (requiresAi(draft.mode) && readiness !== 'ready') return;
 
     const attempt: Attempt = {
       action: draft.mode,
@@ -290,6 +336,7 @@ export function useMessageActions({
     execute,
     open,
     submit,
+    dismiss,
     pauseEdit,
     discardEdit,
     editLatest,

@@ -33,6 +33,7 @@ import {
 } from '../entities/quiz-answer.entity.ts';
 import type {
   GradingSnapshot,
+  GradingState,
   QuizAttempt,
   QuizAttemptCompleted,
   QuizAttemptCompletedQuestion,
@@ -40,6 +41,7 @@ import type {
 } from '../entities/quiz-attempt.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { learningRow } from '../support/learning-row.ts';
+import { gradingState } from './grading-state.repository.ts';
 import type {
   QuestionRow,
   ResponseRow,
@@ -462,6 +464,16 @@ export class LearningRepository {
       materialId: version.material_id,
       startedAt: attempt.started_at
     };
+
+    if (attempt.status === 'in_progress' && attempt.feedback_timing !== 'immediate')
+      return {
+        ...base,
+        status: 'in_progress',
+        feedbackTiming: attempt.feedback_timing,
+        questions: items,
+        results: []
+      };
+
     const references = await quizReferenceAnswers(tx, attempt.version_id);
     const results: QuizAttemptCompletedQuestion[] = await Array.fromAsync(items, async (item) => {
       const response = responseByQuestion.get(item.id);
@@ -488,7 +500,12 @@ export class LearningRepository {
         };
 
       if (!('choices' in item))
-        return { ...item, ...result, referenceAnswer: references.get(item.id) ?? null };
+        return {
+          ...item,
+          ...result,
+          ...(await this.pendingGradeState(tx, attemptId, item.id, result.grading)),
+          referenceAnswer: references.get(item.id) ?? null
+        };
 
       return {
         ...item,
@@ -508,8 +525,7 @@ export class LearningRepository {
         status: 'in_progress',
         feedbackTiming: attempt.feedback_timing,
         questions: items,
-        results:
-          attempt.feedback_timing === 'immediate' ? results.filter((r) => r.answer !== null) : []
+        results: results.filter((r) => r.answer !== null)
       };
 
     const graded = results.filter((q) => q.score !== null);
@@ -829,6 +845,20 @@ export class LearningRepository {
   }
 
   // Grading
+
+  /** What holds back the grade of a written answer; an unanswered or graded one waits for nothing. */
+  private async pendingGradeState(
+    tx: Transaction,
+    attemptId: QuizAttemptId,
+    questionId: QuizQuestionId,
+    grading: ReturnType<typeof responseGrading>
+  ): Promise<GradingState> {
+    if (grading !== 'ungraded') return {};
+
+    const submission = await this.latestSubmission(tx, attemptId, questionId);
+
+    return submission ? gradingState(tx, submission.eventId) : {};
+  }
 
   /** The latest answer submission recorded for one attempt question. */
   private async latestSubmission(

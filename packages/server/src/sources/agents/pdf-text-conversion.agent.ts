@@ -4,16 +4,16 @@ import { AgentRule } from '@study/server/api';
 import { Agent } from '#core/ai';
 import type { AgentPart } from '#core/ai';
 
-import { visionTranscriptionOutputSchema } from '../dto/vision-transcription.dto.ts';
+import {
+  visionTranscriptionInput,
+  visionTranscriptionOutputSchema
+} from '../dto/vision-transcription.dto.ts';
+import type { VisionTranscriptionInput } from '../dto/vision-transcription.dto.ts';
 import {
   transcriptionParts,
-  visionTranscriptionInput,
   visionTranscriptionInstructions
 } from './vision-transcription.agent.ts';
-import type {
-  VisionTranscription,
-  VisionTranscriptionInput
-} from './vision-transcription.agent.ts';
+import type { VisionTranscription } from './vision-transcription.agent.ts';
 
 /** Converts a PDF faithfully into ordered, typed blocks on the small tier. */
 @Injectable()

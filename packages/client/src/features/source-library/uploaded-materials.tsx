@@ -1,5 +1,5 @@
 import { AddIcon, SourcesIcon, UploadIcon } from '@study/icons';
-import { age } from '@study/localization';
+import { age, joined } from '@study/localization';
 import type { ProjectId, Source, SourceId } from '@study/server/api';
 import {
   Button,
@@ -320,7 +320,8 @@ function UploadedFile({
   const status = t(job.sidebar);
   const kind = t(`sourceKind.${source.kind}`);
   const added = date(source.createdAt);
-  const details = `${kind} · ${status} · ${t('UploadedMaterialsAdded')} ${added}`;
+  const explanation = job.waitReason || job.providerFailure ? t(job.summary) : '';
+  const details = `${kind} · ${joined([status, explanation])} · ${t('UploadedMaterialsAdded')} ${added}`;
   const Icon = sourceIcons[source.kind];
   const link = useRef<HTMLAnchorElement>(null);
   const navigate = useNavigate();
@@ -341,7 +342,7 @@ function UploadedFile({
     >
       <Sidebar.Item
         label={source.name}
-        announcement={`${source.name} · ${status}`}
+        announcement={joined([source.name, status, explanation])}
         aria-label={source.name}
         title={`${source.name} · ${details}`}
         aria-description={details}

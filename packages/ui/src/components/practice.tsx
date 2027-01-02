@@ -5,6 +5,7 @@ import {
   IncorrectIcon,
   PartiallyCorrectIcon,
   AwaitingGradeIcon,
+  CancelledIcon,
   UnansweredIcon
 } from '@study/icons';
 import { createContext, useContext, useId } from 'react';
@@ -323,13 +324,14 @@ function AnswerComparison({
   );
 }
 
-type VerdictTone = 'correct' | 'incorrect' | 'partial' | 'pending' | 'unanswered';
+type VerdictTone = 'correct' | 'incorrect' | 'partial' | 'pending' | 'ungraded' | 'unanswered';
 
 const verdictIcons = {
   correct: CorrectIcon,
   incorrect: IncorrectIcon,
   partial: PartiallyCorrectIcon,
   pending: AwaitingGradeIcon,
+  ungraded: CancelledIcon,
   unanswered: UnansweredIcon
 };
 

@@ -6,22 +6,23 @@ import {
   DialogHeading,
   DialogPopup,
   DialogTrigger,
-  ErrorState,
   Practice,
-  RetryButton,
   Settings
 } from '@study/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { AiActionButton as AiButton } from '#client/lib/ai-action-button.tsx';
+import { AiActionButton } from '#client/lib/ai-action-button.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { toStudyError } from '#client/lib/api/errors.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ShortsGenerationFields, useShortsGeneration } from '../shorts';
 import { focusAfterGeneration, useGenerationDialog } from './generation-dialog';
+import { GenerationLauncher } from './generation-launcher';
 import { GenerationSources, useGenerationPages } from './generation-sources';
+import { queuedFailureCause, RequestFailure } from './request-failure';
 import { maximumSources } from './source-selection-toggle';
 
 /** In the header it stands beside other actions; on the empty page it is the one thing to do. */
@@ -60,17 +61,13 @@ function ShortsGenerationDialog({
     <Dialog open={dialog.open} onOpenChange={dialog.changeOpen}>
       <DialogTrigger
         render={
-          <AiButton
+          <GenerationLauncher
             ref={dialog.trigger}
-            tier="medium"
-            provider="configured-or-chatgpt"
             {...appearances[launcher]}
             label={t('ShortsCreate')}
             disabled={projectId === undefined}
             disabledReason={projectId === undefined ? t('PracticeChooseSubject') : undefined}
-          >
-            <span>{t('ShortsCreate')}</span>
-          </AiButton>
+          />
         }
       />
       <DialogPopup
@@ -122,24 +119,16 @@ function ShortsGenerationPanel({
         </Practice.GenerationPages>
       </Practice.GenerationLayout>
       <Practice.GenerationStatus>
-        <AiReadinessNotice state={readiness} />
+        <AiReadinessNotice tier="medium" state={readiness} />
         {tooMany && (
           <Settings.Feedback role="status">{t('PracticeGenerateLimit')}</Settings.Feedback>
         )}
         <DeviceNotice unavailable={shorts.unavailable} silent={shorts.silent} />
-        {shorts.isError && (
-          <ErrorState
-            layout="inline"
+        {shorts.error && (
+          <RequestFailure
             title={t('ShortsStartError')}
-            action={
-              <RetryButton
-                variant="outline"
-                size="sm"
-                disabled={!canStart}
-                onClick={start}
-                label={t('Retry')}
-              />
-            }
+            {...queuedFailure(shorts.error)}
+            readiness={readiness}
           />
         )}
       </Practice.GenerationStatus>
@@ -150,7 +139,7 @@ function ShortsGenerationPanel({
           </Practice.FooterNote>
         )}
         <DialogDismissButton label={t('Close')} />
-        <AiButton
+        <AiActionButton
           tier="medium"
           label={t('PracticeGenerateStart')}
           workingLabel={t('QuizGenerating')}
@@ -159,10 +148,16 @@ function ShortsGenerationPanel({
           onClick={start}
         >
           {t('PracticeGenerateStart')}
-        </AiButton>
+        </AiActionButton>
       </DialogFooter>
     </>
   );
+}
+
+function queuedFailure(error: Error) {
+  const { kind } = toStudyError(error);
+
+  return { kind, cause: queuedFailureCause(kind) };
 }
 
 /** What this device cannot do for a short: make its video at all, or give it a voice. */

@@ -933,10 +933,14 @@
   margin: -0.5rem 0 1rem;
   max-width: 64ch;
 }
+.settings-section > .ui-notice {
+  margin-block-end: 1rem;
+}
 /* Separate cards in one section stack with the section's rhythm. */
 .settings-group + .settings-group,
 .settings-group + .ui-file-drop-zone,
 .settings-group + .ui-error-state,
+.settings-group + .ui-notice,
 .ui-file-drop-zone + .ui-error-state,
 .settings-feedback + .settings-group {
   margin-top: 1rem;

@@ -54,7 +54,7 @@ export function QuizQuestion(props: {
             />
           )}
           blocked={submission.blocked || (needsAi && readiness !== 'ready')}
-          notice={needsAi ? <AiReadinessNotice state={readiness} /> : undefined}
+          notice={needsAi ? <AiReadinessNotice tier="medium" state={readiness} /> : undefined}
           submit={(answer) => {
             if (!submission.isBlocked()) props.submit(answerSchema.parse(answer));
           }}

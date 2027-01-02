@@ -46,6 +46,9 @@
   font-weight: 500;
   line-height: 1.25rem;
 }
+.page-overview-section > .ui-notice {
+  margin-block-end: 0.625rem;
+}
 .page-overview-rows {
   margin: 0;
   padding: 0;

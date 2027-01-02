@@ -1,15 +1,18 @@
-import type { NoteId } from '@study/server/api';
+import type { StaticMessageKey } from '@study/localization';
+import type { ErrorKind, NoteId } from '@study/server/api';
 import { toastManager } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { orpc } from '#client/lib/api/index.ts';
+import { aiFailureMessage, aiFailureToastAction } from '#client/lib/ai-failure.tsx';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
+import { configurationWaits } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { settingsRequest, useModelRequest } from '#client/lib/model-request.ts';
 
 /** Observes durable completion; committed server revisions update the title everywhere. */
 export function useRegenerateNoteTitle(id: NoteId) {
-  const readiness = useAiReadiness('tiny');
+  const model = useModelRequest('tiny');
   const { t } = useI18n();
   const [requestId, setRequestId] = useState<string>();
   const handled = useRef<string | undefined>(undefined);
@@ -23,12 +26,14 @@ export function useRegenerateNoteTitle(id: NoteId) {
     (item) => item.status === 'completed' || item.status === 'cancelled'
   );
   const report = useCallback(
-    () =>
+    (kind: ErrorKind | null, cause: StaticMessageKey | undefined = aiFailureMessage(kind)) => {
       toastManager.add({
-        title: t('NoteActionErrorTitle'),
-        description: t('TitleGenerationError'),
-        type: 'error'
-      }),
+        title: t('TitleGenerationFailed'),
+        description: t(cause ?? 'TitleGenerationError'),
+        type: 'error',
+        actionProps: aiFailureToastAction(kind, t)
+      });
+    },
     [t]
   );
 
@@ -37,20 +42,32 @@ export function useRegenerateNoteTitle(id: NoteId) {
 
     handled.current = requestId;
 
-    if (completed.outcome === 'failure') report();
+    if (completed.outcome === 'failure') report(completed.failureKind);
   }, [completed, requestId, report]);
   const pending = mutation.isPending || (requestId !== undefined && !completed);
+  const wait = pending
+    ? execution.data?.items.find((item) => item.configurationWaitReason)?.configurationWaitReason
+    : undefined;
+  const request = model.request(() =>
+    mutation.mutate(
+      { noteId: id },
+      {
+        onSuccess: (value) => setRequestId(value.requestId),
+        // A request without an answer says nothing about the provider.
+        onError: (error) => {
+          const { kind } = toStudyError(error);
+
+          report(kind, kind === 'transient' ? 'TitleGenerationError' : undefined);
+        }
+      }
+    )
+  );
 
   return {
-    pending,
-    readiness,
-    regenerate: () => {
-      if (readiness !== 'ready' || pending) return;
-
-      mutation.mutate(
-        { noteId: id },
-        { onSuccess: (value) => setRequestId(value.requestId), onError: report }
-      );
-    }
+    ...request,
+    ...(pending && { disabled: true }),
+    ...(wait && settingsRequest(configurationWaits[wait])),
+    paused: !!wait,
+    working: pending && !wait
   };
 }

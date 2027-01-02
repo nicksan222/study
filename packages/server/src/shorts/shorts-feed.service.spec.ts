@@ -46,6 +46,7 @@ async function openFeed(refuse: () => boolean = () => false) {
     };
   });
   const app = await createTestApp({
+    account: { subject: 'student', clientId: 'study', refreshToken: 'test', sharing: true },
     configure: (builder) => {
       overrideModels(builder, { medium: model });
     }

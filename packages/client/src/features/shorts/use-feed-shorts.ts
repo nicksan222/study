@@ -3,11 +3,11 @@ import { skipToken, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { useHeld } from '#client/lib/use-held.ts';
 
 import { useShortRequests } from './shorts.queries.ts';
 import { playOrderOf, requestSlides, shortSlides } from './slides.ts';
 import type { ShortsFeedSlide } from './slides.ts';
-import { useHeld } from './use-held.ts';
 
 /** No request makes more shorts than half a page of earlier ones, or than one full page. */
 const EARLIER_PAGE = 60;

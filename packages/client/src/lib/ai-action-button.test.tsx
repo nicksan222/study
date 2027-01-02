@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
 import type * as AiActionModule from './ai-action-button.tsx';
@@ -32,7 +33,13 @@ test('blocks each unavailable state and becomes actionable after setup', async (
   );
 
   currentReadiness = 'checking';
-  const mounted = render(view(0));
+  const unread = () => new Promise<never>(() => {});
+  const fixture = rpcHandlersTransport({
+    'auth.status': unread,
+    'auth.providers': unread,
+    'settings.llmSettings': unread
+  });
+  const mounted = render(view(0), { wrapper: fixture.wrapper });
 
   for (const [index, readiness] of (['checking', 'unavailable', 'setup'] as const).entries()) {
     currentReadiness = readiness;

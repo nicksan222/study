@@ -159,13 +159,10 @@
   font-size: 0.875rem;
 }
 
-/* One line above content: the title leads its explanation and the recovery action trails. */
+/* Above content: the title leads its explanation, and the recovery action trails or wraps below. */
 .ui-error-state[data-layout='banner'] {
   --banner-tone: color-mix(in oklab, var(--error) 86%, var(--foreground));
 
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
   padding: 0.625rem 0.75rem 0.625rem 0.875rem;
   border: 1px solid color-mix(in srgb, var(--banner-tone) 35%, var(--border));
   border-radius: 0.625rem;
@@ -178,7 +175,7 @@
 
 .ui-error-state[data-layout='banner'] .ui-error-state-icon {
   width: 1rem;
-  height: 1rem;
+  height: 1.25rem;
   border-radius: 0;
   background: none;
   color: var(--banner-tone);
@@ -190,17 +187,24 @@
 }
 
 .ui-error-state[data-layout='banner'] .ui-error-state-content {
-  display: contents;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+}
+
+.ui-error-state[data-layout='banner'] .ui-error-state-text {
+  flex: 1 1 16rem;
+  min-width: 0;
 }
 
 .ui-error-state[data-layout='banner'] h2 {
-  flex: none;
   font-weight: 600;
   line-height: 1.25rem;
 }
 
 .ui-error-state[data-layout='banner'] .ui-error-state-description {
-  flex: 1 1 13rem;
   max-width: none;
   margin: 0;
   color: var(--text-muted);

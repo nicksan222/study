@@ -20,13 +20,7 @@ import { AssistantCreatedPages, AssistantToolActivity } from './tool-activity';
 const roleLabels = { user: 'NoteContextYou', assistant: 'Assistant' } as const;
 
 /** Final replies use the same safe Markdown/math renderer as streamed replies. */
-export function AssistantMessage({
-  message,
-  requestId
-}: {
-  message: NoteMessage;
-  requestId?: string;
-}) {
+export function AssistantMessage({ message }: { message: NoteMessage }) {
   const { t } = useI18n();
   const copy = useCopyAction();
   const text = copyableText(message);
@@ -40,7 +34,7 @@ export function AssistantMessage({
         onContextMenu={deferContextMenu}
       >
         {message.role === 'assistant' ? (
-          <AssistantReplyMessage message={message} requestId={requestId} text={text} />
+          <AssistantReplyMessage message={message} text={text} />
         ) : (
           <Assistant.UserBubble>{text ?? ''}</Assistant.UserBubble>
         )}
@@ -66,11 +60,9 @@ function copyableText(message: NoteMessage) {
 
 function AssistantReplyMessage({
   message,
-  requestId,
   text
 }: {
   message: NoteMessage;
-  requestId?: string;
   text: string | undefined;
 }) {
   const { t } = useI18n();
@@ -79,7 +71,7 @@ function AssistantReplyMessage({
     <>
       <Assistant.Reply>
         <AssistantToolActivity message={message} />
-        <AssistantBody message={message} requestId={requestId} />
+        <AssistantBody message={message} />
         <AssistantCreatedPages message={message} />
       </Assistant.Reply>
       {text && (
@@ -95,15 +87,10 @@ function AssistantReplyMessage({
   );
 }
 
-function AssistantBody({ message, requestId }: { message: NoteMessage; requestId?: string }) {
-  const { t } = useI18n();
+function AssistantBody({ message }: { message: NoteMessage }) {
   const version = message.versions.find((version) => version.id === message.activeVersionId);
 
   if (version?.status === 'complete') return <RichNoteContent value={version.text} />;
 
-  return requestId ? (
-    <AssistantReply requestId={requestId} messageId={message.id} />
-  ) : (
-    <Assistant.Thinking label={t('AssistantThinking')} />
-  );
+  return <AssistantReply message={message} />;
 }

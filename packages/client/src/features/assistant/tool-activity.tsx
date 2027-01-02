@@ -11,7 +11,7 @@ import {
   WorkActivityIcon
 } from '@study/icons';
 import { assistantToolNameSchema, projectIdSchema } from '@study/server/api';
-import type { AgentToolProgress, ChatMessage, ErrorKind } from '@study/server/api';
+import type { AgentToolProgress, ChatMessage } from '@study/server/api';
 import {
   Assistant,
   Button,
@@ -30,7 +30,7 @@ import { orpc } from '#client/lib/api/index.ts';
 import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { toolLabels } from '../agent-progress';
+import { toolFailures, toolLabels } from '../agent-progress';
 import { CopySubmenu } from '../note-workspace/copy-submenu';
 import { CodeRunDetails } from './code-run';
 import { codeRun, createdPage, toolDetail, toolResult, toolSummary } from './tool-details';
@@ -44,20 +44,6 @@ const statuses = {
   failed: { status: 'failed', label: 'AssistantToolError' },
   cancelled: { status: 'stopped', label: 'AssistantToolCancelled' }
 } as const;
-
-const failures = {
-  auth: 'AssistantToolFailedAuth',
-  cancelled: 'AssistantToolFailedCancelled',
-  config: 'AssistantToolFailedConfig',
-  internal: 'AssistantToolFailedInternal',
-  invalid_input: 'AssistantToolFailedInvalidInput',
-  model_unavailable: 'AssistantToolFailedModelUnavailable',
-  not_enough: 'AssistantToolFailedNotEnough',
-  not_found: 'AssistantToolFailedNotFound',
-  rate_limited: 'AssistantToolFailedRateLimited',
-  transient: 'AssistantToolFailedTransient',
-  unsupported: 'AssistantToolFailedUnsupported'
-} as const satisfies Record<ErrorKind, string>;
 
 export function AssistantToolActivity({ message }: { message: ChatMessage }) {
   const model = useToolActivity(message);
@@ -183,7 +169,7 @@ function toolIdentity(tool: Tool) {
 
 /** A failure explains its kind; a result is described from the call's bounded output. */
 function toolOutcome(tool: Tool, localization: ReturnType<typeof useI18n>) {
-  if (tool.status === 'failed') return localization.t(failures[tool.errorKind ?? 'internal']);
+  if (tool.status === 'failed') return localization.t(toolFailures[tool.errorKind ?? 'internal']);
 
   return toolResult(tool, tool.output && toolSummary(tool.output.text).lines, localization);
 }

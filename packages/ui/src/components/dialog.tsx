@@ -1,10 +1,12 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { CloseIcon } from '@study/icons';
-import { createContext, use, useState } from 'react';
+import { createContext, use, useLayoutEffect, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { cn } from '../utils.ts';
 import { Button } from './button.tsx';
+import { leavesEscapeToTopDialog, openLayer } from './dialog-layers.ts';
+import type { DialogLayer } from './dialog-layers.ts';
 import {
   DIALOG_BACKDROP_CLASS,
   DIALOG_MOBILE_SHEET_CLASS,
@@ -14,10 +16,15 @@ import { observeVisualViewport } from './visual-viewport';
 
 const ControlledOpenContext = createContext<boolean | undefined>(undefined);
 
+const LayerContext = createContext<DialogLayer | null>(null);
+
 function RetainedWhileClosed({ open, children }: { open: boolean; children: ReactNode }) {
   const controlledOpen = use(ControlledOpenContext);
   const isOpen = open && controlledOpen !== false;
   const [retained, setRetained] = useState(children);
+  const layer = use(LayerContext);
+
+  useLayoutEffect(() => (isOpen && layer ? openLayer(layer) : undefined), [isOpen, layer]);
 
   if (isOpen && retained !== children) {
     setRetained(children);
@@ -34,11 +41,21 @@ function renderRetainedPopup(props: ComponentProps<'div'>, state: { open: boolea
   );
 }
 
-function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
+function Dialog<Payload>({ onOpenChange, ...props }: DialogPrimitive.Root.Props<Payload>) {
+  const parent = use(LayerContext);
+  const [layer] = useState<DialogLayer>(() => ({ parent }));
+
   return (
-    <ControlledOpenContext value={props.open}>
-      <DialogPrimitive.Root {...props} />
-    </ControlledOpenContext>
+    <LayerContext value={layer}>
+      <ControlledOpenContext value={props.open}>
+        <DialogPrimitive.Root
+          {...props}
+          onOpenChange={(open, details) => {
+            if (!leavesEscapeToTopDialog(layer, details)) onOpenChange?.(open, details);
+          }}
+        />
+      </ControlledOpenContext>
+    </LayerContext>
   );
 }
 

@@ -228,7 +228,8 @@ function NoteTime({ at }: { at: bigint }) {
 function progressDescription(progress: Progress | undefined) {
   if (!progress) return undefined;
 
-  if (!progress.running && progress.generatedPageCount === 0n) return progress.excerpt ?? undefined;
+  if (progress.activity === 'idle' && progress.generatedPageCount === 0n)
+    return progress.excerpt ?? undefined;
 
   return <NoteProgress progress={progress} />;
 }
@@ -239,7 +240,8 @@ function NoteProgress({ progress }: { progress: Progress }) {
   const labels = {
     generating: 'SidebarGenerating',
     processing: 'SidebarProcessing',
-    answering: 'SidebarWriting'
+    answering: 'SidebarWriting',
+    waiting: 'SidebarAiSettings'
   } as const;
   const label = progress.activity === 'idle' ? undefined : t(labels[progress.activity]);
 
@@ -247,7 +249,7 @@ function NoteProgress({ progress }: { progress: Progress }) {
     <>
       {label && (
         <SidebarUI.NoteActivity title={label}>
-          <Spinner size="xs" label={label} aria-hidden="true" />
+          {progress.running && <Spinner size="xs" label={label} aria-hidden="true" />}
           <span>{label}</span>
         </SidebarUI.NoteActivity>
       )}

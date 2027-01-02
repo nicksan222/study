@@ -23,6 +23,16 @@ const verdictLabels = {
   partial: 'VerdictPartly'
 } as const satisfies Record<ReturnType<typeof verdictTone>, string>;
 
+/** Why written answers are not being graded. Without it, ungraded answers are still on their way. */
+interface QuizGradingBlock {
+  notice: ReactNode;
+  /** Names an answer whose grade will not arrive, and the score that depends on it. */
+  notGradedLabel: string;
+  notGraded: ReadonlySet<bigint>;
+  /** Names answers that wait for more than time, and the score that depends on them. */
+  pausedLabel?: string;
+}
+
 /**
  * Reviews persisted completed answers. The page lists every answer under one summary;
  * the history preview steps through them one question at a time.
@@ -30,30 +40,35 @@ const verdictLabels = {
 export function QuizResultsView({
   attempt,
   presentation = 'page',
+  grading,
   back,
   retry
 }: {
   attempt: Completed;
   presentation?: 'page' | 'preview';
+  grading?: QuizGradingBlock;
   back?: ReactNode;
   retry?: ReactNode;
 }) {
-  if (presentation === 'preview') return <QuizResultsPreview attempt={attempt} />;
+  if (presentation === 'preview') return <QuizResultsPreview attempt={attempt} grading={grading} />;
 
-  return <QuizResultsPage attempt={attempt} back={back} retry={retry} />;
+  return <QuizResultsPage attempt={attempt} grading={grading} back={back} retry={retry} />;
 }
 
 function QuizResultsPage({
   attempt,
+  grading,
   back,
   retry
 }: {
   attempt: Completed;
+  grading?: QuizGradingBlock;
   back?: ReactNode;
   retry?: ReactNode;
 }) {
   const { t, answeredCount, correctCount, percentage } = usePracticePresentation();
   const headingId = useId();
+  const held = heldScore(attempt, grading);
   const total = attempt.questions.length;
   const correct = attempt.questions.filter((question) => question.score === 1).length;
 
@@ -65,13 +80,17 @@ function QuizResultsPage({
             <Practice.ResultSummary>
               <div>
                 <h2 id={headingId}>{t('PracticeResults')}</h2>
-                <Practice.Muted role="status">
-                  {t(attempt.scoring.complete ? 'PracticeResultsReady' : 'PracticeGradingPending')}
-                </Practice.Muted>
+                {!held && (
+                  <Practice.Muted role="status">
+                    {t(
+                      attempt.scoring.complete ? 'PracticeResultsReady' : 'PracticeGradingPending'
+                    )}
+                  </Practice.Muted>
+                )}
               </div>
               {attempt.scoring.score === null ? (
-                <Practice.ResultVerdict tone="pending">
-                  {t('PracticeScorePending')}
+                <Practice.ResultVerdict tone={held?.tone ?? 'pending'}>
+                  {held?.label ?? t('PracticeScorePending')}
                 </Practice.ResultVerdict>
               ) : (
                 <Practice.Score>
@@ -89,9 +108,15 @@ function QuizResultsPage({
                 </Practice.Score>
               )}
             </Practice.ResultSummary>
+            {grading?.notice}
             <Practice.ResultCards>
               {attempt.questions.map((question, index) => (
-                <QuizResultCard key={String(question.id)} question={question} index={index} />
+                <QuizResultCard
+                  key={String(question.id)}
+                  question={question}
+                  index={index}
+                  held={heldGrade(question, grading)}
+                />
               ))}
             </Practice.ResultCards>
           </Practice.ResultContent>
@@ -106,14 +131,25 @@ function QuizResultsPage({
 }
 
 /** Summarizes one completed answer: verdict, what was given, what was expected and why. */
-function QuizResultCard({ question, index }: { question: Question; index: number }) {
+function QuizResultCard({
+  question,
+  index,
+  held
+}: {
+  question: Question;
+  index: number;
+  held?: HeldGrade;
+}) {
   const { t, questionNumber } = usePracticePresentation();
   const tone = verdictTone(question);
   const note = question.feedback ?? (question.score === 1 ? null : question.explanation);
 
   return (
     <Practice.ResultCard>
-      <Practice.ResultMark tone={tone} label={t(verdictLabels[tone])} />
+      <Practice.ResultMark
+        tone={held?.tone ?? tone}
+        label={held?.label ?? t(verdictLabels[tone])}
+      />
       <Practice.ResultCardBody>
         <Practice.ResultCardKicker>
           {questionNumber(index + 1)} · {t(questionKindCopy[question.kind].label)}
@@ -174,7 +210,13 @@ function ResultFacts({ question }: { question: FactQuestion }) {
 }
 
 /** Steps through completed answers inside the history dialog. */
-function QuizResultsPreview({ attempt }: { attempt: Completed }) {
+function QuizResultsPreview({
+  attempt,
+  grading
+}: {
+  attempt: Completed;
+  grading?: QuizGradingBlock;
+}) {
   const { t, questionCount } = usePracticePresentation();
   const [index, setIndex] = useState(0);
   const question = attempt.questions[index];
@@ -189,11 +231,12 @@ function QuizResultsPreview({ attempt }: { attempt: Completed }) {
         <Surface.DetailHeading>
           <h2 id={headingId}>{t('PracticeOverallResults')}</h2>
           <Practice.MutedText>
-            {questionCount(attempt.questions.length)} ·{' '}
-            {t(attempt.scoring.complete ? 'PracticeAttemptCompleted' : 'PracticeGradingPending')}
+            {questionCount(attempt.questions.length)}
+            {!heldScore(attempt, grading) &&
+              ` · ${t(attempt.scoring.complete ? 'PracticeAttemptCompleted' : 'PracticeGradingPending')}`}
           </Practice.MutedText>
         </Surface.DetailHeading>
-        <OverallScore attempt={attempt} />
+        <OverallScore attempt={attempt} grading={grading} />
       </Surface.Header>
       <Surface.ArchiveFrame>
         <Surface.Scroll>
@@ -201,12 +244,14 @@ function QuizResultsPreview({ attempt }: { attempt: Completed }) {
             <Practice.Results aria-labelledby={headingId} data-presentation="preview">
               <Practice.StageBody tabIndex={0}>
                 <Practice.ResultContent>
+                  {grading?.notice}
                   {question && (
                     <QuizQuestionReviewView
                       key={String(question.id)}
                       question={question}
                       index={index}
                       total={attempt.questions.length}
+                      heldLabel={heldGrade(question, grading)?.label}
                     />
                   )}
                 </Practice.ResultContent>
@@ -242,11 +287,13 @@ function QuizResultsPreview({ attempt }: { attempt: Completed }) {
 function QuizQuestionReviewView({
   question,
   index,
-  total
+  total,
+  heldLabel
 }: {
   question: Question;
   index?: number;
   total?: number;
+  heldLabel?: string;
 }) {
   const { t, questionNumber, reviewProgress } = usePracticePresentation();
   const selected = question.answer?.type === 'choice' ? question.answer.choiceIds : [];
@@ -266,17 +313,23 @@ function QuizQuestionReviewView({
           role="status"
           aria-live="polite"
         >
-          {t(verdictLabels[verdictTone(question)])}
+          {heldLabel ?? t(verdictLabels[verdictTone(question)])}
         </span>
       </Practice.ReviewHeading>
-      <ResultAnswers question={question} selected={selected} />
+      <ResultAnswers question={question} selected={selected} heldLabel={heldLabel} />
       <QuestionNotes question={question} />
     </Practice.Preview>
   );
 }
 
 /** Adds reference material below the mounted editor without replacing its controls. */
-export function QuizQuestionFeedbackView({ question }: { question: Question }) {
+export function QuizQuestionFeedbackView({
+  question,
+  heldLabel
+}: {
+  question: Question;
+  heldLabel?: string;
+}) {
   const { t } = usePracticePresentation();
 
   return (
@@ -286,33 +339,42 @@ export function QuizQuestionFeedbackView({ question }: { question: Question }) {
         role="status"
         aria-live="polite"
       >
-        {t(verdictLabels[verdictTone(question)])}
+        {heldLabel ?? t(verdictLabels[verdictTone(question)])}
       </span>
-      {question.score !== 1 && question.kind === 'ordering' && (
-        <OrderingRightAnswer question={question} />
-      )}
-      {question.kind === 'matching' &&
-        question.pairs
-          .filter((pair) => pair.score !== 1)
-          .map((pair) => (
-            <Practice.AnswerComparison
-              key={pair.termId}
-              label={question.terms.find((term) => term.id === pair.termId)!.text}
-              tone="correct"
-            >
-              {question.definitions.find((definition) => definition.id === pair.definitionId)?.text}
-            </Practice.AnswerComparison>
-          ))}
-      {(question.kind === 'open' || question.kind === 'fill_blank') &&
-        question.score !== null &&
-        question.score !== 1 &&
-        question.referenceAnswer && (
-          <Practice.AnswerComparison label={t('RightAnswer')} tone="correct">
-            {question.referenceAnswer}
-          </Practice.AnswerComparison>
-        )}
+      <ExpectedAnswer question={question} />
       <QuestionNotes question={question} />
     </>
+  );
+}
+
+/** The right answer, or its missed parts, for an answer whose grade shows it fell short. */
+function ExpectedAnswer({ question }: { question: Question }) {
+  const { t } = usePracticePresentation();
+
+  if (question.kind === 'matching')
+    return question.pairs
+      .filter((pair) => pair.score !== 1)
+      .map((pair) => (
+        <Practice.AnswerComparison
+          key={pair.termId}
+          label={question.terms.find((term) => term.id === pair.termId)!.text}
+          tone="correct"
+        >
+          {question.definitions.find((definition) => definition.id === pair.definitionId)?.text}
+        </Practice.AnswerComparison>
+      ));
+
+  if (question.score === 1) return null;
+
+  if (question.kind === 'ordering') return <OrderingRightAnswer question={question} />;
+
+  if (question.score === null || !('referenceAnswer' in question) || !question.referenceAnswer)
+    return null;
+
+  return (
+    <Practice.AnswerComparison label={t('RightAnswer')} tone="correct">
+      {question.referenceAnswer}
+    </Practice.AnswerComparison>
   );
 }
 
@@ -344,13 +406,42 @@ function verdictTone(question: Question) {
   return question.score === 0 ? 'incorrect' : 'partial';
 }
 
+interface HeldGrade {
+  tone: 'ungraded' | 'pending';
+  label: string;
+}
+
+/** Replaces the verdict of an answer whose grade is not on its way: it stopped, or it is paused. */
+function heldGrade(question: Question, grading?: QuizGradingBlock): HeldGrade | undefined {
+  if (!grading || verdictTone(question) !== 'pending') return undefined;
+
+  if (grading.notGraded.has(question.id))
+    return { tone: 'ungraded', label: grading.notGradedLabel };
+
+  return grading.pausedLabel ? { tone: 'pending', label: grading.pausedLabel } : undefined;
+}
+
+/** Replaces the pending score once no missing grade is on its way. A pause comes first: it can end. */
+function heldScore(attempt: Completed, grading?: QuizGradingBlock) {
+  const held = attempt.questions
+    .filter((question) => verdictTone(question) === 'pending')
+    .map((question) => heldGrade(question, grading));
+
+  return held.every(Boolean)
+    ? (held.find((grade) => grade?.tone === 'pending') ?? held[0])
+    : undefined;
+}
+
 /** Displays a percentage only when the attempt exposes a score; otherwise identifies pending scoring. */
-function OverallScore({ attempt }: { attempt: Completed }) {
+function OverallScore({ attempt, grading }: { attempt: Completed; grading?: QuizGradingBlock }) {
   const { t, percentage } = usePracticePresentation();
+  const held = heldScore(attempt, grading);
 
   if (attempt.scoring.score === null)
     return (
-      <Practice.ResultVerdict tone="pending">{t('PracticeScorePending')}</Practice.ResultVerdict>
+      <Practice.ResultVerdict tone={held?.tone ?? 'pending'}>
+        {held?.label ?? t('PracticeScorePending')}
+      </Practice.ResultVerdict>
     );
 
   return (
@@ -364,10 +455,12 @@ function OverallScore({ attempt }: { attempt: Completed }) {
 /** Renders each completed answer variant within the shared compact comparison presentation. */
 function ResultAnswers({
   question,
-  selected
+  selected,
+  heldLabel
 }: {
   question: Question;
   selected: Extract<Question['answer'], { type: 'choice' }>['choiceIds'];
+  heldLabel?: string;
 }) {
   const { t } = usePracticePresentation();
   const groupName = useId();
@@ -379,7 +472,7 @@ function ResultAnswers({
       ) : question.kind === 'matching' ? (
         <MatchingReview question={question} />
       ) : !('choices' in question) ? (
-        <TextResultAnswers question={question} />
+        <TextResultAnswers question={question} heldLabel={heldLabel} />
       ) : (
         <Practice.Answers aria-label={t('YourAnswer')}>
           {question.choices.map((choice, position) => (
@@ -415,9 +508,11 @@ function ResultAnswers({
 }
 
 function TextResultAnswers({
-  question
+  question,
+  heldLabel
 }: {
   question: Extract<Question, { kind: 'open' | 'fill_blank' }>;
+  heldLabel?: string;
 }) {
   const { t } = usePracticePresentation();
 
@@ -436,7 +531,7 @@ function TextResultAnswers({
           label={t('RightAnswer')}
           tone={question.referenceAnswer === null ? undefined : 'correct'}
         >
-          {question.referenceAnswer ?? t('PracticeUngraded')}
+          {question.referenceAnswer ?? heldLabel ?? t('PracticeUngraded')}
         </Practice.AnswerComparison>
       )}
     </Practice.OpenAnswers>

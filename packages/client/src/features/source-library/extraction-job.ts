@@ -1,6 +1,14 @@
 import type { StaticMessageKey } from '@study/localization';
 import { isRetryable, sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
-import type { Execution, ImportCapability, SourceProcessingJob } from '@study/server/api';
+import type {
+  ConfigurationWaitReason,
+  ErrorKind,
+  Execution,
+  ImportCapability,
+  SourceProcessingJob
+} from '@study/server/api';
+
+import { aiFailureMessage } from '#client/lib/ai-failure.tsx';
 
 type Processing = SourceProcessingJob;
 
@@ -13,7 +21,7 @@ const statusLabels = {
   queued: 'MaterialExtractionQueued',
   running: 'MaterialExtractionRunning',
   suspended: 'MaterialExtractionSuspended',
-  waiting: 'UploadedMaterialsWaiting',
+  waiting: 'SidebarAiSettings',
   cancelling: 'MaterialExtractionCancelling',
   cancelled: 'MaterialExtractionCancelled',
   failed: 'SourceExtractionFailed',
@@ -21,23 +29,29 @@ const statusLabels = {
   complete: 'MaterialExtractionComplete'
 } as const;
 
+/** The original stays readable meanwhile, so the copy names the extraction as what is paused. */
+export const extractionWaits = {
+  auth: 'MaterialExtractionWaitAuth',
+  config: 'MaterialExtractionWaitConfig',
+  model_unavailable: 'MaterialExtractionWaitModel'
+} as const satisfies Record<ConfigurationWaitReason, StaticMessageKey>;
+
 type Status = keyof typeof statusLabels;
+
+/** Why the AI provider did not extract the text, and the kind that decides the way out. */
+type ProviderFailure = { message: StaticMessageKey; kind: ErrorKind };
 
 export type ExtractionJob = {
   status: Status;
   summary: StaticMessageKey;
+  waitReason?: ConfigurationWaitReason;
+  providerFailure?: ProviderFailure;
   sidebar: StaticMessageKey;
   retained: boolean;
   retryRevision?: number;
   updatedAtMs?: number;
   runningExecutionId?: Execution['id'];
 };
-
-const waitLabels = {
-  auth: 'NoteWaitAuth',
-  config: 'NoteWaitConfig',
-  model_unavailable: 'NoteWaitModel'
-} as const;
 
 const sidebarLabels: Partial<Record<Status, ExtractionJob['sidebar']>> = {
   complete: 'UploadedMaterialsReady',
@@ -49,11 +63,22 @@ export function isPublished(processing: Processing | undefined) {
   return !!processing?.documentId && processing.requestId === processing.publishedRequestId;
 }
 
-function executionStatus(execution: Execution): Status {
+/** A model may refuse a file that Study itself supports, which says nothing about the file type. */
+function readsWithModel(capability: Capability | undefined) {
+  return capability?.path === 'vision';
+}
+
+function executionStatus(execution: Execution, { capability, pending }: JobInput): Status {
   if (execution.status === 'cancelled' || execution.failureKind === 'cancelled') return 'cancelled';
 
-  if (execution.outcome === 'failure')
-    return execution.failureKind === 'unsupported' ? 'unsupported' : 'failed';
+  if (execution.outcome === 'failure') {
+    // The cause is unknown until the capability says whether a model was reading the file.
+    if (pending) return 'loading';
+
+    if (execution.failureKind !== 'unsupported') return 'failed';
+
+    return readsWithModel(capability) ? 'failed' : 'unsupported';
+  }
 
   if (execution.configurationWaitReason) return 'waiting';
 
@@ -71,18 +96,14 @@ type JobInput = {
   unavailable: boolean;
 };
 
-function requestStatus({
-  processing,
-  execution,
-  capability,
-  pending,
-  unavailable
-}: JobInput): Status {
+function requestStatus(input: JobInput): Status {
+  const { processing, execution, capability, pending, unavailable } = input;
+
   if (isPublished(processing)) return 'complete';
 
   if (unavailable) return 'unavailable';
 
-  if (execution) return executionStatus(execution);
+  if (execution) return executionStatus(execution, input);
 
   if (pending) return 'loading';
 
@@ -93,11 +114,42 @@ function requestStatus({
   return 'idle';
 }
 
-function isExtractionRetryable(kind: Execution['failureKind']) {
-  return kind !== null && (kind === 'internal' || isRetryable(kind));
+function isExtractionRetryable(
+  kind: Execution['failureKind'],
+  providerFailure: ProviderFailure | undefined
+) {
+  return !!providerFailure || (kind !== null && (kind === 'internal' || isRetryable(kind)));
 }
 
-function retryRevision(status: Status, { processing, execution, capability }: JobInput) {
+function describeProviderFailure(
+  status: Status,
+  { execution, capability }: JobInput
+): ProviderFailure | undefined {
+  const kind = execution?.failureKind;
+
+  // A correction edits text that is already extracted, so it never reaches the provider.
+  if (
+    status !== 'failed' ||
+    !kind ||
+    execution.workflow !== sourceIngestionWorkflow ||
+    !readsWithModel(capability)
+  )
+    return;
+
+  // Only another model can read a file that this one refused.
+  if (kind === 'unsupported')
+    return { message: 'SourceExtractionModelRejected', kind: 'model_unavailable' };
+
+  const message = aiFailureMessage(kind);
+
+  return message && { message, kind };
+}
+
+function retryRevision(
+  status: Status,
+  { processing, execution, capability }: JobInput,
+  providerFailure: ProviderFailure | undefined
+) {
   // Retrying ingestion would discard the original operation for a failed correction.
   if (!processing || execution?.workflow !== sourceIngestionWorkflow) return;
 
@@ -105,14 +157,18 @@ function retryRevision(status: Status, { processing, execution, capability }: Jo
 
   if (status === 'unsupported' && capability?.status === 'supported') return processing.revision;
 
-  if (status === 'failed' && isExtractionRetryable(execution.failureKind))
+  if (status === 'failed' && isExtractionRetryable(execution.failureKind, providerFailure))
     return processing.revision;
 }
 
-function summaryLabel(status: Status, execution?: Execution): StaticMessageKey {
-  const wait = execution?.configurationWaitReason;
+function waitReason(status: Status, execution?: Execution) {
+  return status === 'waiting' ? (execution?.configurationWaitReason ?? undefined) : undefined;
+}
 
-  if (status === 'waiting' && wait) return waitLabels[wait];
+function summaryLabel(status: Status, execution?: Execution): StaticMessageKey {
+  const wait = waitReason(status, execution);
+
+  if (wait) return extractionWaits[wait];
 
   if (status === 'unsupported' && !execution) return 'MaterialExtractionNoDecoder';
 
@@ -131,13 +187,16 @@ function lastUpdate(status: Status, { execution, processing }: JobInput) {
 export function describeExtractionJob(input: JobInput): ExtractionJob {
   const { processing, execution } = input;
   const status = requestStatus(input);
+  const providerFailure = describeProviderFailure(status, input);
 
   return {
     status,
-    summary: summaryLabel(status, execution),
+    summary: providerFailure?.message ?? summaryLabel(status, execution),
+    waitReason: waitReason(status, execution),
+    providerFailure,
     sidebar: sidebarLabels[status] ?? statusLabels[status],
     retained: !!processing?.documentId && status !== 'complete',
-    retryRevision: retryRevision(status, input),
+    retryRevision: retryRevision(status, input, providerFailure),
     runningExecutionId: status === 'running' ? execution?.id : undefined,
     updatedAtMs: lastUpdate(status, input)
   };

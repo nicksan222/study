@@ -1,4 +1,6 @@
-import type { Short, ShortQuestion, ShortRequest } from '@study/server/api';
+import type { ErrorKind, Short, ShortQuestion, ShortRequest } from '@study/server/api';
+
+import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 
 /** Shorts are counted by their ids, which rise by one with each short made. */
 const SHORTS_PER_QUESTION = 3n;
@@ -10,10 +12,16 @@ export type ShortsFeedSlide =
   /** Stands in for shorts that could not be loaded, before or after the ones that were. */
   | Readonly<{ kind: 'unloaded'; id: `unloaded-${'earlier' | 'later'}`; retry: () => void }>
   /** Ends a feed that cannot go on by itself. */
-  | Readonly<{ kind: 'stopped'; id: 'stopped'; reason: StopReason; retry: () => void }>;
+  | Readonly<{ kind: 'stopped'; id: 'stopped'; stop: FeedStop; retry: () => void }>;
 
-/** Why no more shorts are asked for: the subject has no text, or the asking itself failed. */
-export type StopReason = 'nothing_to_read' | 'error';
+/**
+ * Why no more shorts are asked for: the subject has no text, the asking itself failed, or there is
+ * no AI provider to ask.
+ */
+export type FeedStop =
+  | Readonly<{ reason: 'nothing_to_read' }>
+  | Readonly<{ reason: 'error'; kind: ErrorKind }>
+  | Readonly<{ reason: 'not_ready'; readiness: Exclude<AiReadiness, 'ready'> }>;
 
 export const shortSlideId = (short: Pick<Short, 'id'>) => `short-${short.id}`;
 

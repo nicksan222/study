@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
+import type * as Host from '#client/lib/host.ts';
 import type * as AiSettingsModule from '#client/pages/settings/ai/ai.view.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
@@ -14,7 +15,16 @@ import type { ProviderModels } from './use-available-models';
 
 let aiSettings: typeof AiSettingsModule;
 
+const host = { needsDesktop: false };
+
 test.beforeEach(async ({ moduleMocks }) => {
+  host.needsDesktop = false;
+  moduleMocks.use(
+    vi.doMock('#client/lib/host.ts', async (original) => ({
+      ...(await original<typeof Host>()),
+      signInNeedsDesktop: () => host.needsDesktop
+    }))
+  );
   moduleMocks.use(
     vi.doMock('#client/lib/i18n.tsx', () => ({
       useI18n: () => createLocalization('italian')
@@ -42,13 +52,14 @@ function settingsModel({ vi }: Pick<ClientTestContext, 'vi'>): ModelSettings {
     suggestions: undefined,
     recommendations: undefined,
     data: {
-      status: { signedIn: true, email: 'learner@example.com', sharing: false },
+      status: { signedIn: true, email: 'learner@example.com', sharing: true },
       providers: [],
       settings: { tiny: { provider: 1 }, medium: { provider: 1 }, smart: { provider: 1 } }
     },
     loading: false,
     signInUnsupported: false,
     error: false,
+    unreadable: false,
     pending: false,
     cancelling: false,
     attempt: undefined,
@@ -93,7 +104,7 @@ function withAnthropic({ vi }: Pick<ClientTestContext, 'vi'>) {
   const model = settingsModel({ vi });
 
   model.data = {
-    status: { signedIn: true, email: null, sharing: false },
+    status: { signedIn: true, email: null, sharing: true },
     settings: { tiny: { provider: 'anthropic' }, medium: { provider: 1 }, smart: { provider: 1 } },
     providers: [
       {
@@ -301,4 +312,95 @@ test('a failed recommendation refresh can be retried', async ({ expect }) => {
   render(<aiSettings.AiSettingsView model={model} />);
   await userEvent.click(screen.getByRole('button', { name: 'Riprova' }));
   expect(model.retryCatalog).toHaveBeenCalledOnce();
+});
+
+function withKeyOnly({ vi }: Pick<ClientTestContext, 'vi'>) {
+  const model = withAnthropic({ vi });
+
+  model.data!.status = { signedIn: false, email: null, sharing: false };
+  model.data!.settings.tiny = { provider: 1 };
+  model.available = model.available.slice(1);
+  model.credentialProvider = 'anthropic';
+
+  return model;
+}
+
+test.for(['AiSettingsView', 'AiAccountSettingsView'] as const)(
+  'a saved key says beside it that models are still to be chosen (%s)',
+  async (view, { expect }) => {
+    const View = aiSettings[view];
+
+    render(<View model={withKeyOnly({ vi })} />);
+    expect(screen.getByText(/Anthropic è collegato, ma nessuna attività lo usa/)).toBeVisible();
+    expect(screen.getAllByText('Scegli un modello per eseguire queste attività.')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Scegli i modelli' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Scegli i tuoi modelli' });
+
+    expect(within(dialog).getByRole('option', { name: /Claude Haiku 5\.5/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Attività rapide/ })).toHaveFocus()
+    );
+  }
+);
+
+test('a key that runs some tasks points at the ones still without a model', ({ expect }) => {
+  const model = withKeyOnly({ vi });
+
+  model.data!.settings.tiny = { provider: 'anthropic', model: 'claude-haiku-5-5' };
+  render(<aiSettings.AiSettingsView model={model} />);
+  expect(screen.getByText(/Alcune attività non possono ancora partire/)).toBeVisible();
+  expect(screen.getAllByText('Scegli un modello per eseguire queste attività.')).toHaveLength(2);
+});
+
+test('ChatGPT without plan use is not connected and offers to allow it', async ({ expect }) => {
+  const model = settingsModel({ vi });
+
+  model.available = [];
+  model.data!.status = { signedIn: true, email: 'learner@example.com', sharing: false };
+  render(<aiSettings.AiSettingsView model={model} />);
+  expect(screen.queryByText('Collegato')).not.toBeInTheDocument();
+  expect(screen.getByText(/l’uso del piano è disattivato e le attività IA/)).toBeVisible();
+  expect(screen.getByText('L’uso del piano è disattivato')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Esci' })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Consenti l’uso del piano' }));
+  expect(model.start).toHaveBeenCalledWith('chatgpt', true);
+});
+
+test('where ChatGPT signs in only from the desktop app, plan use that is off is explained and signs out', async ({
+  expect
+}) => {
+  host.needsDesktop = true;
+  const model = settingsModel({ vi });
+
+  model.available = [];
+  model.data!.status = { signedIn: true, email: 'learner@example.com', sharing: false };
+  render(<aiSettings.AiSettingsView model={model} />);
+  expect(screen.getByText(/l’uso del piano è disattivato e le attività IA/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Scarica l’app desktop' })).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Consenti l’uso del piano' })
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Esci' }));
+  expect(model.signOut).toHaveBeenCalledOnce();
+});
+
+test('an expired account says so and signs in again', async ({ expect }) => {
+  const model = settingsModel({ vi });
+
+  model.available = [];
+  model.credentialProvider = 'huggingface';
+  model.data!.status = {
+    signedIn: false,
+    email: null,
+    sharing: true,
+    provider: 'huggingface',
+    username: 'learner'
+  };
+  render(<aiSettings.AiSettingsView model={model} />);
+  expect(screen.getByText('L’accesso a Hugging Face è scaduto')).toBeVisible();
+  expect(screen.getByText(/Il tuo accesso è scaduto\./)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Accedi a Hugging Face' }));
+  expect(model.start).toHaveBeenCalledWith('huggingface');
 });

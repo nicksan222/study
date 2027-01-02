@@ -105,6 +105,43 @@ test('paginates older runs with fixed bounded reads and restores the newest page
   ).not.toBeInTheDocument();
 });
 
+test('explains why a parked run waits and leads to the AI models section', async ({
+  rpc,
+  react,
+  expect
+}) => {
+  const copy = catalogs.english;
+  const { user, screen } = react;
+  const openModels = vi.fn();
+
+  rpc.given({
+    'workflows.executions': {
+      items: [
+        execution('parked-id', 'materials.generation', {
+          status: 'suspended',
+          outcome: null,
+          configurationWaitReason: 'model_unavailable'
+        })
+      ],
+      next: null
+    }
+  });
+  rpc.handle({ 'workflows.agentProgress': () => [] });
+  react.render(<AiActivitySettings onOpenModels={openModels} />);
+
+  const row = await screen.findByRole('button', { name: 'Create study material' });
+
+  expect(row).toHaveAccessibleDescription(expect.stringContaining(copy.NoteWaitModel));
+  await user.click(row);
+
+  const details = within(await screen.findByRole('dialog', { name: copy.AgentActivityDetails }));
+
+  expect(details.getByText(copy.NoteWaitModel)).toBeVisible();
+  await user.click(details.getByRole('button', { name: copy.AiSettingsTitle }));
+  expect(openModels).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 test.extend('locale', 'italian')(
   'shows localized loading, recovers a failed read and explains an empty history',
   async ({ rpc, react, expect }) => {

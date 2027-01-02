@@ -11,7 +11,11 @@ export type StepOutcome<T> =
 /** Kinds that report note content that is gone or superseded rather than a failed attempt. */
 const unavailableKinds: readonly ErrorKind[] = ['invalid_input', 'not_found', 'cancelled'];
 
-/** Runs `work`, returning a non-retryable `StudyError` as a failed outcome; anything else retries. */
+/**
+ * Runs `work`, returning a non-retryable `StudyError` as a failed outcome; anything else retries.
+ * The journal keeps only an error's kind, so Study's own full AI queue is thrown as a transient
+ * failure that cannot be read as the provider's limit.
+ */
 export async function outcome<T>(
   work: () => T | Promise<T>,
   signal?: AbortSignal
@@ -25,17 +29,24 @@ export async function outcome<T>(
   } catch (error) {
     signal?.throwIfAborted();
 
-    if (!(error instanceof StudyError) || isRetryable(error.kind)) throw error;
+    if (!(error instanceof StudyError)) throw error;
+
+    if (error.resource === 'ai_capacity')
+      throw new StudyError('transient', error.message, { cause: error });
+
+    if (isRetryable(error.kind)) throw error;
 
     return { ok: false, kind: errorKindSchema.parse(error.kind), message: error.message };
   }
 }
 
-/** A step that kept failing transiently until its retries ran out, as a failed outcome. */
+/** A step whose retries ran out, as a failed outcome. A provider's limit keeps its own kind. */
 export function exhausted(error: unknown): StepOutcome<never> {
   if (!(error instanceof StepFailedError)) throw error;
 
-  return { ok: false, kind: 'transient', message: error.cause.message };
+  const kind = error.cause?.name === 'rate_limited' ? 'rate_limited' : 'transient';
+
+  return { ok: false, kind, message: error.cause.message };
 }
 
 /** The value of a successful outcome; a failed one fails the run with its kind. */

@@ -10,7 +10,7 @@ import type { SignInBrowser, SignInProvider } from '#client/lib/host.ts';
 import { useAvailableModels } from './use-available-models.ts';
 import { useProviderSettings } from './use-provider-settings';
 
-export function useAiSettings() {
+function useAiSettings() {
   const status = useQuery(orpc.auth.status.queryOptions({ input: {} }));
   const providers = useQuery(orpc.auth.providers.queryOptions({ input: {} }));
   const settings = useQuery(orpc.settings.llmSettings.queryOptions({ input: {} }));
@@ -19,14 +19,17 @@ export function useAiSettings() {
   const signOut = useMutation(orpc.auth.signOut.mutationOptions());
   const models = useProviderSettings(data);
   const queries = [status, providers, settings];
+  const unread = queries.some((query) => query.isError);
+  const updateFailed = signIn.error || signOut.isError || models.error;
 
   return {
     ...signIn,
     data,
     loading: queries.some((query) => query.isPending),
     pending: signIn.pending || signOut.isPending || models.pending,
-    error:
-      queries.some((query) => query.isError) || signIn.error || signOut.isError || models.error,
+    error: unread || updateFailed,
+    /** The error is only that the configuration could not be read: nothing the student changed failed. */
+    unreadable: unread && !updateFailed,
     retry: () => {
       signIn.retry();
       signOut.reset();
@@ -47,9 +50,11 @@ export function useAiSettings() {
 
 export function useModelSettings() {
   const model = useAiSettings();
-  const catalog = useQuery(orpc.settings.modelCatalog.queryOptions({ input: {} }));
-  const refresh = useMutation(orpc.settings.refreshModelCatalog.mutationOptions());
   const available = useAvailableModels(model.data);
+  const catalog = useQuery(
+    orpc.settings.modelCatalog.queryOptions({ input: {}, enabled: available.length > 0 })
+  );
+  const refresh = useMutation(orpc.settings.refreshModelCatalog.mutationOptions());
   const providerControl = useRef<HTMLButtonElement>(null);
   const connected = available.map(({ id }) => id).join();
   const refreshCatalog = useEffectEvent(() => refresh.mutate({}));
@@ -116,7 +121,8 @@ function useAccountSignIn() {
   }, []);
   const mutations = [start, finish, cancel];
 
-  function startSignIn(provider: SignInProvider = 'chatgpt') {
+  /** `reconsent` asks again for plan use the user left off; only ChatGPT has that choice. */
+  function startSignIn(provider: SignInProvider = 'chatgpt', reconsent = false) {
     finish.reset();
     cancel.reset();
     setBrowserError(false);
@@ -135,7 +141,7 @@ function useAccountSignIn() {
     browser.current = prepareSignInBrowser((query) => receive.mutateAsync({ query }));
 
     void start
-      .mutateAsync({ ...options, provider })
+      .mutateAsync({ ...options, provider, ...(reconsent && { reconsent }) })
       .then(completeAttempt)
       .catch(() => {
         owned.current = undefined;

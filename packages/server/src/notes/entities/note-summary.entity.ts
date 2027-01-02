@@ -6,7 +6,8 @@ const noteSummarySchema = z.object({
   id: noteIdSchema,
   generatedPageCount: z.bigint(),
   running: z.boolean(),
-  activity: z.enum(['idle', 'generating', 'processing', 'answering']),
+  /** `waiting` work is paused until AI settings change, so the note isn't running. */
+  activity: z.enum(['idle', 'generating', 'processing', 'answering', 'waiting']),
   excerpt: z.string().nullable()
 });
 

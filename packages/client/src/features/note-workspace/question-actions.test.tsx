@@ -12,6 +12,8 @@ import { test } from '#client/test/scenarios.tsx';
 
 import type * as QuestionActionsModule from './question-actions';
 
+let openAiSettings: ReturnType<typeof vi.fn<() => void>>;
+
 let useAiReadiness: typeof AiReadinessModule.useAiReadiness;
 
 let QuestionActions: typeof QuestionActionsModule.QuestionActions;
@@ -35,7 +37,9 @@ function createMockState() {
 
 test.beforeEach(async ({ moduleMocks }) => {
   ({ answer, mark, executions, restore } = createMockState());
+  openAiSettings = vi.fn();
 
+  moduleMocks.use(vi.doMock('#client/lib/ai-settings-dialog.ts', () => ({ openAiSettings })));
   moduleMocks.use(
     vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: vi.fn(() => 'ready') }))
   );
@@ -338,6 +342,71 @@ test.for(['failed', 'cancelled'])(
   }
 );
 
+test('says why an answer failed and leads to Settings', async ({ expect }) => {
+  vi.mocked(useAiReadiness).mockReturnValue('setup');
+  executions.mockResolvedValue({
+    items: [{ id: 'execution', outcome: 'failure', failureKind: 'auth', status: 'completed' }]
+  });
+  mount({ rpcTestTransport, render }, note('question', 8n, 'request-1'));
+  expect(await screen.findByText('AiFailureAuth')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'AiReadinessOpenSettings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'NoteRetryAnswer' }));
+  expect(openAiSettings).toHaveBeenCalledTimes(2);
+  expect(answer).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+});
+
+test('names a failed answer and asks again from its card', async ({ expect }) => {
+  executions.mockResolvedValue({
+    items: [
+      { id: 'execution', outcome: 'failure', failureKind: 'rate_limited', status: 'completed' }
+    ]
+  });
+  mount({ rpcTestTransport, render }, note('question', 8n, 'request-1'));
+  expect(await screen.findByText('NoteAnswerFailed')).toBeVisible();
+  expect(screen.getByText('AiFailureRateLimited')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+});
+
+test('also says that readiness is unknown after an answer failed for want of a provider', async ({
+  expect
+}) => {
+  vi.mocked(useAiReadiness).mockReturnValue('unavailable');
+  executions.mockResolvedValue({
+    items: [{ id: 'execution', outcome: 'failure', failureKind: 'auth', status: 'completed' }]
+  });
+  mount({ rpcTestTransport, render }, note('question', 8n, 'request-1'));
+  expect(await screen.findByText('AiFailureAuth')).toBeVisible();
+  expect(screen.getByText('AiReadinessUnavailable')).toBeVisible();
+});
+
+test('checks an unreadable AI setup again instead of opening Settings', async ({ expect }) => {
+  vi.mocked(useAiReadiness).mockReturnValue('unavailable');
+  const reads = vi.fn();
+
+  mount(
+    {
+      rpcTestTransport: (handler) =>
+        rpcTestTransport((tag, input) => {
+          if (tag === 'auth.status') reads();
+
+          return handler(tag, input);
+        }),
+      render
+    },
+    note()
+  );
+  const ask = screen.getByRole('button', { name: 'NoteAnswerQuestion' });
+
+  await waitFor(() => expect(reads).toHaveBeenCalledOnce());
+  expect(ask).not.toHaveAttribute('aria-haspopup');
+  fireEvent.click(ask);
+  await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+  expect(openAiSettings).not.toHaveBeenCalled();
+  expect(answer).not.toHaveBeenCalled();
+});
+
 test('restores an archived answer through its note membership', async ({ expect }) => {
   restore.mockResolvedValueOnce(undefined);
   mount({ rpcTestTransport, render }, note('question', 8n, 'request-1', true));
@@ -379,15 +448,17 @@ test.for(['completed', 'cancelled', 'running'])(
   }
 );
 
-test('blocks marking a note as a question without a provider but permits marking it back', ({
+test('leads from marking a question to Settings without a provider but permits marking it back', ({
   expect
 }) => {
   vi.mocked(useAiReadiness).mockReturnValue('setup');
   const view = mount({ rpcTestTransport, render }, note('note'));
   const question = screen.getByRole('button', { name: 'NoteMarkAsQuestion' });
 
-  expect(question).toBeDisabled();
+  expect(question).toBeEnabled();
+  expect(question).toHaveAttribute('aria-haspopup', 'dialog');
   fireEvent.click(question);
+  expect(openAiSettings).toHaveBeenCalledOnce();
   expect(mark).not.toHaveBeenCalled();
   view.update(note('question'));
   const plain = screen.getByRole('button', { name: 'NoteMarkAsNote' });

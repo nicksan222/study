@@ -39,9 +39,12 @@ test.beforeEach(() => {
   ]);
 });
 
+const openModels = vi.fn();
+
 function mount(
   { rpcTestTransport, render }: Pick<ClientTestContext, 'rpcTestTransport' | 'render'>,
-  ai = false
+  ai = false,
+  sharing = true
 ) {
   const fixture = rpcTestTransport(async (tag, input) => {
     if (tag === 'settings.workspacePreferences') return api.read();
@@ -59,12 +62,26 @@ function mount(
       return {};
     }
 
+    if (tag === 'auth.status') return { signedIn: true, email: null, sharing };
+
+    if (tag === 'auth.providers') return [];
+
+    if (tag === 'settings.llmSettings')
+      return { tiny: { provider: 1 }, medium: { provider: 1 }, smart: { provider: 1 } };
+
     throw new Error(`Unexpected endpoint ${tag}`);
   });
 
-  render(ai ? <writingSettings.AiWritingSettings /> : <writingSettings.WritingSettings />, {
-    wrapper: fixture.wrapper
-  });
+  render(
+    ai ? (
+      <writingSettings.AiWritingSettings onOpenModels={openModels} />
+    ) : (
+      <writingSettings.WritingSettings />
+    ),
+    {
+      wrapper: fixture.wrapper
+    }
+  );
 
   return fixture;
 }
@@ -212,4 +229,11 @@ test('recovers strategy discovery through its retry action', async ({ expect }) 
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('ChatGPT')).toBeVisible();
   expect(api.strategies).toHaveBeenCalledTimes(2);
+});
+
+test('says automation needs a provider and leads to the AI models', async ({ expect }) => {
+  mount({ rpcTestTransport, render }, true, false);
+  expect(await screen.findByText('WorkspaceAiNeedsProvider')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'AiSettingsTitle' }));
+  expect(openModels).toHaveBeenCalledOnce();
 });

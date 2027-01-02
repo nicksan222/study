@@ -1,5 +1,6 @@
 import { agentProgressPageSchema, assistantAgentNames } from '@study/server/api';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
 
 import type { AssistantHarness } from '#client/test/assistant.tsx';
 import { test } from '#client/test/scenarios.tsx';
@@ -50,7 +51,10 @@ let message: AssistantHarness['message'];
 
 let mountAssistant: AssistantHarness['mountAssistant'];
 
-test.beforeEach(({ assistant }) => {
+test.beforeEach(({ assistant, moduleMocks }) => {
+  moduleMocks.use(
+    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => 'ready' }))
+  );
   api = assistant.api;
   message = assistant.message;
   mountAssistant = assistant.mountAssistant;
@@ -137,6 +141,23 @@ test.for(['failed', 'cancelled'] as const)(
     );
   }
 );
+
+test('an answered reply explains an action its earlier attempt was refused, and asks for nothing', async ({
+  expect
+}) => {
+  api.thread.mockResolvedValue(savedThread());
+  api.progress.mockResolvedValue(
+    progress('failed').map((run) => ({
+      ...run,
+      tools: run.tools.map((tool) => ({ ...tool, errorKind: 'config' }))
+    }))
+  );
+  await mountAssistant();
+  const trigger = await screen.findByRole('button', { name: /^Read settings Failed/ });
+
+  expect(panel(trigger)).toHaveTextContent('provider or model needs attention in Settings.');
+  expect(screen.queryByRole('button', { name: 'Open Settings' })).not.toBeInTheDocument();
+});
 
 test('repeated calls stay separate, and large or unsafe result text stays a bounded preview', async ({
   expect

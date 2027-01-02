@@ -144,6 +144,33 @@ test.each(['assistant', 'conversion', 'notebook'] as const)(
   }
 );
 
+test.each(['invalid_input', 'unsupported'] as const)(
+  'a notebook reply the provider refuses as %s stays in the note with its failure',
+  async (kind) => {
+    const model = new FakeModel([new StudyError(kind, 'The provider refused the request')]);
+    await using app = await createTestApp({
+      configure: (builder) => overrideModels(builder, { medium: model })
+    });
+    const notes = app.get(NotesService);
+    const control = app.get(WorkflowControlService);
+    const note = await notes.create({ title: 'Cell cycle' });
+    const request = await notes.ask({
+      noteId: note.id,
+      expectedSelectionRevision: 0n,
+      text: 'What does mitosis produce?',
+      intentKey: 'refused'
+    });
+
+    await app.get(OutboxDispatcher).dispatch();
+    const [run] = await control.list({ workflow: 'notes.reply' });
+
+    await expect(control.result(run!.id)).rejects.toMatchObject({ cause: { name: kind } });
+    expect((await notes.message({ id: request.messageId })).versions).toMatchObject([
+      { id: request.versionId, status: 'pending' }
+    ]);
+  }
+);
+
 test('a stale settlement cannot discard a pending reply or mark a conversion failed', async () => {
   const app = await createTestApp();
 

@@ -5,11 +5,19 @@ import { useState } from 'react';
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import { orpc } from '#client/lib/api/index.ts';
 
-import { connectedProviders } from './connected-providers.ts';
+import { blockedAccount, connectedProviders, firstBlockedTask } from './connected-providers.ts';
 
-/** Opens on what already runs the user's tasks, or on ChatGPT when nothing is connected. */
-const connectedProvider = (data: AiConfiguration | undefined) =>
-  String((data && connectedProviders(data)[0]?.id) ?? 1);
+/**
+ * Opens on the account that stopped a task, then on what already runs them, or on ChatGPT when
+ * nothing is connected.
+ */
+function connectedProvider(data: AiConfiguration | undefined) {
+  if (!data) return '1';
+
+  const blocked = firstBlockedTask(data) && blockedAccount(data);
+
+  return String((blocked || connectedProviders(data)[0])?.id ?? 1);
+}
 
 /** Keep provider edits local; committed settings arrive through the live protocol. */
 export function useProviderSettings(data: AiConfiguration | undefined) {

@@ -1,7 +1,17 @@
-import { CancelledIcon, CompletedIcon, ErrorIcon, QueuedIcon } from '@study/icons';
+import { CancelledIcon, CompletedIcon, ErrorIcon, PauseIcon, QueuedIcon } from '@study/icons';
 import { duration, elapsed, joined } from '@study/localization';
 import type { Execution, ExecutionCursor, ExecutionsPage } from '@study/server/api';
-import { Badge, Button, Loading, RetryButton, Settings, Spinner, useNowMinute } from '@study/ui';
+import {
+  Badge,
+  Button,
+  Loading,
+  Notice,
+  NoticeAction,
+  RetryButton,
+  Settings,
+  Spinner,
+  useNowMinute
+} from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -10,12 +20,13 @@ import type { AgentActivityStatus } from '#client/features/agent-progress/index.
 import { AgentActivityDetails } from '#client/features/agent-progress/index.tsx';
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
 import { orpc } from '#client/lib/api/index.ts';
+import { configurationWaits } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 type Cursor = ExecutionCursor;
 
 /** Historical execution identity keeps the inspector available after work leaves the sidebar. */
-export function AiActivitySettings() {
+export function AiActivitySettings({ onOpenModels }: { onOpenModels?: () => void }) {
   const { t } = useI18n();
   const [cursors, setCursors] = useState<readonly (Cursor | undefined)[]>([undefined]);
   const query = useQuery(
@@ -25,6 +36,7 @@ export function AiActivitySettings() {
   const items = query.data?.items ?? [];
   // Keep the selected snapshot across pagination and refreshes; use live state when still present.
   const selected = items.find((item) => item.id === selection?.id) ?? selection;
+  const waitReason = selected && pausedFor(selected);
 
   return (
     <Settings.Section title={t('AiActivityTitle')}>
@@ -45,7 +57,28 @@ export function AiActivitySettings() {
           onOpenChange={(open) => {
             if (!open) setSelection(undefined);
           }}
-        />
+        >
+          {waitReason && (
+            <Notice
+              tone="warning"
+              icon={<PauseIcon />}
+              action={
+                onOpenModels && (
+                  <NoticeAction
+                    onClick={() => {
+                      setSelection(undefined);
+                      onOpenModels();
+                    }}
+                  >
+                    {t('AiSettingsTitle')}
+                  </NoticeAction>
+                )
+              }
+            >
+              {t(configurationWaits[waitReason])}
+            </Notice>
+          )}
+        </AgentActivityDetails>
       )}
     </Settings.Section>
   );
@@ -127,7 +160,12 @@ function useRunDescription() {
 
     if (item.status === 'completed') return joined([took, when(ended)]);
 
-    return t('AiActivityStarted', { time: when(started) });
+    const waitReason = pausedFor(item);
+
+    return joined([
+      waitReason ? t(configurationWaits[waitReason]) : '',
+      t('AiActivityStarted', { time: when(started) })
+    ]);
   };
 }
 
@@ -171,6 +209,11 @@ function ActivityNavigation({
 /** Cancelled executions also report a `cancelled` failure, which is not a failed run. */
 function failed(item: Execution) {
   return item.outcome === 'failure' && item.status !== 'cancelled';
+}
+
+/** Parked work continues by itself once the AI models settings allow it. */
+function pausedFor(item: Execution) {
+  return item.status === 'suspended' ? item.configurationWaitReason : null;
 }
 
 function executionLabel(item: Execution) {

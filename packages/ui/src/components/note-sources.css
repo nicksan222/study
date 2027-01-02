@@ -41,6 +41,12 @@
   margin: 0.75rem;
 }
 
+/* The material below a notice brings its own space above it. */
+.note-sources .source-reader > .ui-error-state[data-layout='banner'],
+.note-sources .source-reader > .ui-notice {
+  margin: 0.75rem 0.75rem 0;
+}
+
 /* The tab strip above already draws the rule over the first row. */
 .note-sources .groam-list-root {
   border-block-start: 0;

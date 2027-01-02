@@ -1,38 +1,42 @@
-import { RetryIcon } from '@study/icons';
-import type { MessageId } from '@study/server/api';
-import { Assistant, Button, ErrorState, RichNoteContent } from '@study/ui';
-import { Link } from '@tanstack/react-router';
+import type { ChatMessage, ErrorKind, MessageId } from '@study/server/api';
+import { Assistant, RetryButton, RichNoteContent } from '@study/ui';
 
-import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
+import { AiFailureActions, aiFailureMessage, providerRefusal } from '#client/lib/ai-failure.tsx';
+import { configurationWaits } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { useReply } from './use-reply';
+import { useAssistantReply } from './assistant.queries';
+import { useReply, useResend } from './use-reply';
 
 type ReplyModel = ReturnType<typeof useReply>;
 
-const failureCopy = {
-  setup: { title: 'AssistantSetupTitle', description: 'AssistantSetupDescription' },
-  provider: { title: 'AssistantReplyFailed', description: 'AssistantProviderFailedDescription' },
-  reply: { title: 'AssistantReplyFailed', description: 'AssistantReplyFailedDescription' }
-} as const;
+/** A reply that is not committed yet: its live preview, or why it has none. */
+export function AssistantReply({ message }: { message: ChatMessage }) {
+  const { t } = useI18n();
+  const provenance = useAssistantReply(message);
+
+  if (provenance.data?.state === 'available')
+    return <RequestedReply requestId={provenance.data.requestId} messageId={message.id} />;
+
+  if (provenance.data)
+    return <ReplyFailure messageId={message.id} title={t('AssistantReplyFailed')} />;
+
+  if (provenance.isError)
+    return (
+      <ReplyUnreadable loading={provenance.isFetching} retry={() => void provenance.refetch()} />
+    );
+
+  return <Assistant.Thinking label={t('AssistantThinking')} />;
+}
 
 /** Live previews never replace committed messages; reconnects resume the durable progress snapshot. */
-export function AssistantReply({
-  requestId,
-  messageId
-}: {
-  requestId: string;
-  messageId: MessageId;
-}) {
-  const model = useReply(requestId, messageId);
-  const { t } = useI18n();
+function RequestedReply({ requestId, messageId }: { requestId: string; messageId: MessageId }) {
+  const model = useReply(requestId);
 
   return (
     <>
       <ReplyText model={model} />
-      <ReplyFailure model={model} />
-      {model.failed && <AiReadinessNotice state={model.readiness} />}
-      {model.actionError && <ErrorState layout="inline" title={t('AssistantActionFailed')} />}
+      <ReplyOutcome model={model} messageId={messageId} />
     </>
   );
 }
@@ -43,48 +47,96 @@ function ReplyText({ model }: { model: ReplyModel }) {
   if (model.run?.text)
     return <RichNoteContent value={model.run.text} streaming={model.run.status === 'running'} />;
 
-  if (model.failed) return null;
+  if (model.outcome || model.unreadable) return null;
 
   return (
     <Assistant.Thinking label={t(model.compacting ? 'AssistantCompacting' : 'AssistantThinking')} />
   );
 }
 
-function ReplyFailure({ model }: { model: ReplyModel }) {
+function ReplyOutcome({ model, messageId }: { model: ReplyModel; messageId: MessageId }) {
   const { t } = useI18n();
+  const { outcome } = model;
 
-  if (!model.failed) return null;
+  if (model.unreadable) return <ReplyUnreadable loading={model.reading} retry={model.read} />;
 
-  const send = (
-    <Button
-      size="sm"
-      variant={model.stopped || model.failure !== 'setup' ? 'outline' : 'ghost'}
-      disabled={model.retrying || model.readiness !== 'ready'}
-      onClick={model.retry}
-    >
-      <RetryIcon size={14} aria-hidden="true" />
-      {t('AssistantSendAgain')}
-    </Button>
+  if (!outcome) return null;
+
+  if (outcome.state === 'parked')
+    return (
+      <Assistant.Failure
+        tone="waiting"
+        title={t('AssistantSetupTitle')}
+        description={`${t(configurationWaits[outcome.reason])} ${t('AssistantSetupDescription')}`}
+        actions={<AiFailureActions kind={outcome.reason} />}
+      />
+    );
+
+  if (outcome.state === 'stopped')
+    return <ReplyFailure messageId={messageId} title={t('AssistantStopped')} stopped />;
+
+  return (
+    <ReplyFailure messageId={messageId} title={t('AssistantReplyFailed')} kind={outcome.kind} />
   );
+}
 
-  if (model.stopped) return <Assistant.Failure title={t('AssistantStopped')} actions={send} />;
-
-  const copy = failureCopy[model.failure];
+function ReplyUnreadable({ loading, retry }: { loading: boolean; retry: () => void }) {
+  const { t } = useI18n();
 
   return (
     <Assistant.Failure
-      title={t(copy.title)}
-      description={t(model.waiting ? 'AssistantSetupWaitingDescription' : copy.description)}
+      title={t('AssistantReplyUnreadable')}
       actions={
-        model.failure === 'setup' ? (
-          <>
-            <Button size="sm" variant="outline" render={<Link to="/settings" />}>
-              {t('AssistantOpenSettings')}
-            </Button>
-            {!model.waiting && send}
-          </>
+        <RetryButton
+          size="sm"
+          variant="outline"
+          label={t('Retry')}
+          disabled={loading}
+          onClick={retry}
+        />
+      }
+    />
+  );
+}
+
+/** A reply that ended without an answer. A refused resend replaces the cause it reports. */
+function ReplyFailure({
+  messageId,
+  title,
+  kind,
+  stopped = false
+}: {
+  messageId: MessageId;
+  title: string;
+  kind?: ErrorKind | null;
+  stopped?: boolean;
+}) {
+  const { t } = useI18n();
+  const resend = useResend(messageId);
+  const shown = resend.error ? providerRefusal(resend.error) : kind;
+  const cause = aiFailureMessage(shown);
+  const kept = stopped ? undefined : t('AssistantReplyFailedDescription');
+  const retry = {
+    label: t('AssistantSendAgain'),
+    disabled: resend.disabled,
+    onClick: resend.send
+  };
+
+  return (
+    <Assistant.Failure
+      title={title}
+      description={
+        cause
+          ? `${t(cause)} ${t('AssistantMessageKept')}`
+          : resend.error
+            ? t('AssistantActionFailed')
+            : kept
+      }
+      actions={
+        stopped && !shown ? (
+          <RetryButton size="sm" variant="outline" {...retry} />
         ) : (
-          send
+          <AiFailureActions kind={shown} retry={retry} />
         )
       }
     />

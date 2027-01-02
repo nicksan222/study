@@ -19,7 +19,7 @@ const openRouter: ProviderModels = {
 };
 
 const data = (provider?: 'openrouter-signin' | 'huggingface') => ({
-  status: { signedIn: provider !== undefined, email: null, sharing: false, provider },
+  status: { signedIn: provider !== undefined, email: null, sharing: true, provider },
   providers: [],
   settings: {
     tiny: { provider: 1 as const },

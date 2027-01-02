@@ -468,8 +468,11 @@
   padding: 0;
   border: 0;
 }
-.note-context-dialog-body p {
+.note-context-dialog-body p:not(.ui-notice-text) {
   margin-block: 0 1rem;
+}
+.note-context-dialog-body > .ui-notice {
+  margin-block-end: 1rem;
 }
 .note-context-dialog-body .note-materials {
   max-height: none;

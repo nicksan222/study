@@ -1,6 +1,7 @@
 import type { Locator } from 'playwright';
 import type { TestType } from 'playwright/test';
 
+import { aiSettings } from './ai-settings.ts';
 import { creationResponse } from './creation-response.ts';
 import { placeCaretAtEnd, selectEditorText } from './editor-selection.ts';
 import { elementBoxes } from './element-boxes.ts';
@@ -38,6 +39,7 @@ async function stabilizeReplicaId(
 export const test = harness.extend<{
   expectScreenshot: ExpectScreenshot;
   stabilizeReplicaId: typeof stabilizeReplicaId;
+  aiSettings: ReturnType<typeof aiSettings>;
   liveReads: Awaited<ReturnType<typeof routeLiveReads>>;
   /** Makes the real server fail reads of one note or subject until the returned owner is disposed. */
   failRowReads: (table: 'notes' | 'projects', id: bigint) => Promise<AsyncDisposable>;
@@ -56,6 +58,7 @@ export const test = harness.extend<{
 }>({
   stabilizeReplicaId: async ({ browserName: _browserName }, provide) => provide(stabilizeReplicaId),
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
+  aiSettings: async ({ journey, app, study }, provide) => provide(aiSettings(journey, app, study)),
   liveReads: async ({ page }, provide) => provide(await routeLiveReads(page)),
   failRowReads: async ({ app }, provide) =>
     provide(async (table, id) => {

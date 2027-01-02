@@ -160,6 +160,22 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     }
   }
 
+  /** Whether the captured request still stands, so a refusal came from the provider and not the note. */
+  private async answerable(event: ReplyEvent): Promise<boolean> {
+    const request = { requestId: event.requestId };
+
+    try {
+      await this.notes.replyAttachmentWaitKeys(request);
+      await this.notes.requireReplySnapshot(request, event.eventId);
+
+      return true;
+    } catch (error) {
+      if (error instanceof StudyError) return false;
+
+      throw error;
+    }
+  }
+
   private async fail(
     ctx: WorkflowContext,
     event: ReplyEvent,
@@ -179,7 +195,8 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
         if (snapshot.generation?.conversion) await this.notes.failConversion(event, owner);
         else if (
           (await this.notes.noteMode(event.noteId)) !== NoteMode.Assistant &&
-          ['invalid_input', 'not_found', 'unsupported'].includes(failure.kind)
+          ['invalid_input', 'not_found', 'unsupported'].includes(failure.kind) &&
+          !(await this.answerable(event))
         )
           await this.notes.abandonReply(event, owner);
       } catch (error) {

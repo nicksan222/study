@@ -17,6 +17,7 @@ export type StudySummary = z.infer<typeof studySummarySchema>;
 export const materialProgressSchema = z.object({
   materialId: materialIdSchema,
   items: z.number(),
+  /** Null without a finished attempt, and while one of its answers has no grade. */
   lastAttempt: z.object({ correct: z.number(), total: z.number() }).nullable(),
   dueCards: z.number()
 });

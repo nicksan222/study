@@ -28,6 +28,8 @@ test.beforeEach(async ({ moduleMocks }) => {
 
 let preferences = defaultWorkspacePreferences;
 
+let thirdNote = { running: true, activity: 'generating' };
+
 function fixture({ rpcTestTransport }: Pick<ClientTestContext, 'rpcTestTransport'>) {
   return rpcTestTransport(async (tag) => {
     if (tag === 'settings.workspacePreferences') return preferences;
@@ -49,7 +51,7 @@ function fixture({ rpcTestTransport }: Pick<ClientTestContext, 'rpcTestTransport
             activity: 'idle',
             excerpt: 'Opening 2'
           },
-          { id: 3n, generatedPageCount: 1n, running: true, activity: 'generating', excerpt: null }
+          { id: 3n, generatedPageCount: 1n, excerpt: null, ...thirdNote }
         ]
       };
 
@@ -72,6 +74,38 @@ const notes = [1n, 2n, 3n].map((id) =>
 test.afterEach(() => {
   cleanup();
   preferences = defaultWorkspacePreferences;
+  thirdNote = { running: true, activity: 'generating' };
+});
+
+test('points to AI settings without a spinner while work waits for them', async ({ expect }) => {
+  const cache = fixture({ rpcTestTransport });
+  const route = createRootRoute({
+    component: () => (
+      <RichSidebarNotes notes={notes} subjects={[]} project={undefined} selectedNote="1" />
+    )
+  });
+  const router = createRouter({
+    routeTree: route,
+    history: createMemoryHistory({ initialEntries: ['/'] })
+  });
+
+  render(
+    <cache.wrapper>
+      <RouterProvider router={router} />
+    </cache.wrapper>
+  );
+  const generating = await screen.findByTitle('SidebarGenerating');
+
+  expect(generating.querySelector('[aria-hidden="true"]')).not.toBeNull();
+
+  await act(async () => {
+    thirdNote = { running: false, activity: 'waiting' };
+    await cache.notify();
+  });
+  const waiting = await screen.findByTitle('SidebarAiSettings');
+
+  expect(waiting).toHaveTextContent('SidebarAiSettings');
+  expect(waiting.querySelector('[aria-hidden="true"]')).toBeNull();
 });
 
 test('shows every saved note in one list with the chosen density', async ({ expect }) => {
