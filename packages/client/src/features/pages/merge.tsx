@@ -17,9 +17,9 @@ import { Link } from '@tanstack/react-router';
 
 import {
   AiFailureActions,
-  aiFailures,
-  needsAiSettings,
-  providerRefusal
+  aiFailureMessage,
+  providerRefusal,
+  settingsOffered
 } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
@@ -29,9 +29,6 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { ContentReadError } from '../document-presentation';
-
-const providerReasons: Partial<Record<ErrorKind, (typeof aiFailures)[keyof typeof aiFailures]>> =
-  aiFailures;
 
 const failedItem = ({ errorKind, resultVersionId }: TransformSnapshot) =>
   errorKind !== null && resultVersionId === null;
@@ -43,8 +40,6 @@ export function PageMerges({ project }: { project?: ProjectId }) {
   );
   const readiness = useAiReadiness('medium');
   const items = state.data ?? [];
-  const settingsOffered = (item: TransformSnapshot) =>
-    readiness === 'setup' && needsAiSettings(item.errorKind);
 
   if (!items.length && !state.error) return null;
 
@@ -52,7 +47,7 @@ export function PageMerges({ project }: { project?: ProjectId }) {
     <PageOverview.Section aria-label={t('PracticeStudyNotesActivity')}>
       <PageOverview.SectionHeading>{t('PracticeStudyNotesActivity')}</PageOverview.SectionHeading>
       {state.error && <ContentReadError error={state.error} retry={() => void state.refetch()} />}
-      {items.some((item) => failedItem(item) && !settingsOffered(item)) && (
+      {items.some((item) => failedItem(item) && !settingsOffered(readiness, item.errorKind)) && (
         <AiReadinessNotice tier="medium" state={readiness} />
       )}
       <PageOverview.Rows>
@@ -203,7 +198,7 @@ function MergeProgressOutcome({
         <AiActivity label={t('PracticeStudyNotesGenerating')} />
       )}
       {failure && (
-        <StatusMessage>{t(providerReasons[failure] ?? 'PracticeStudyNotesFailed')}</StatusMessage>
+        <StatusMessage>{t(aiFailureMessage(failure) ?? 'PracticeStudyNotesFailed')}</StatusMessage>
       )}
       {version && (
         <Link

@@ -4,7 +4,6 @@ import type { VersionId, ChatMessage } from '@study/server/api';
 import { IconButton, Notebook, Tooltip, TooltipTrigger, TooltipPopup } from '@study/ui';
 import type { ReactNode } from 'react';
 
-import { needsAiSettings } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -40,17 +39,12 @@ export function QuestionActions({
       {model.answering && model.answerVersion && (
         <PendingMessageWork message={message} version={model.answerVersion} />
       )}
-      {model.needsAnswer && !settingsOffered(model) && (
-        <AiReadinessNotice tier="medium" state={model.readiness} />
+      {model.needsAnswer && (
+        <AiReadinessNotice tier="medium" state={model.readiness} failure={model.failure?.kind} />
       )}
       <QuestionFeedback model={model} />
     </>
   );
-}
-
-/** The failed answer already leads to the same Settings as the readiness notice would. */
-function settingsOffered({ readiness, failure }: Model) {
-  return readiness === 'setup' && needsAiSettings(failure?.kind);
 }
 
 function QuestionResponse({ model, message }: { model: Model; message: ChatMessage }) {

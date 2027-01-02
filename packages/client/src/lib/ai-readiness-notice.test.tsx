@@ -1,3 +1,4 @@
+import type { ErrorKind } from '@study/server/api';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -6,8 +7,8 @@ import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
-function Probe() {
-  return <AiReadinessNotice tier="tiny" state={useAiReadiness('tiny')} />;
+function Probe({ failure }: { failure?: ErrorKind }) {
+  return <AiReadinessNotice tier="tiny" state={useAiReadiness('tiny')} failure={failure} />;
 }
 
 test('an unreadable AI setup stays announced and reads again only on request', async ({
@@ -127,4 +128,18 @@ test.for([
 
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.getByRole('button', { name: /Open Settings/ })).toBeVisible();
+});
+
+test('leaves the way to Settings to a failure that already offers it', async ({ expect }) => {
+  const fixture = rpcHandlersTransport({
+    'auth.status': async () => signedOut,
+    'auth.providers': async () => [],
+    'settings.llmSettings': async () => ({ tiny: account, medium: account, smart: account })
+  });
+  const { rerender } = render(<Probe failure="transient" />, { wrapper: fixture.wrapper });
+
+  expect(await screen.findByRole('button', { name: /Open Settings/ })).toBeVisible();
+
+  rerender(<Probe failure="auth" />);
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });

@@ -13,9 +13,8 @@ import { memo, useState } from 'react';
 
 import {
   AiFailureActions,
-  aiFailures,
+  aiFailureMessage,
   aiSettingsHelp,
-  needsAiSettings,
   providerRefusal
 } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
@@ -62,7 +61,6 @@ function UnwrittenStage({ request }: { request: ShortRequest }) {
   const pending = retry.isPending || discard.isPending;
   const refusal = providerRefusal(retry.error);
   const kind = refusal ?? request.errorKind ?? 'internal';
-  const settingsOffered = readiness === 'setup' && needsAiSettings(kind);
 
   return (
     <ShortsNotice>
@@ -91,7 +89,7 @@ function UnwrittenStage({ request }: { request: ShortRequest }) {
         }
       />
       <p>{request.topic}</p>
-      {!settingsOffered && <AiReadinessNotice tier="medium" state={readiness} />}
+      <AiReadinessNotice tier="medium" state={readiness} failure={kind} />
       {(discard.isError || (retry.isError && !refusal)) && (
         <ErrorState layout="inline" title={t('ActionError')} />
       )}
@@ -171,19 +169,23 @@ export function StoppedStage({ stop, retry }: Readonly<{ stop: FeedStop; retry: 
   const { t } = useI18n();
   const title = t(stopTitles[stop.reason]);
 
-  if (stop.reason === 'error')
+  if (stop.reason === 'error') {
+    // An unanswered request says nothing about the provider.
+    const cause = aiSettingsHelp(stop.kind) ? aiFailureMessage(stop.kind) : undefined;
+
     return (
       <ShortsNotice>
         <ErrorState
           layout="page"
           title={title}
-          description={aiSettingsHelp(stop.kind) && t(aiFailures[stop.kind])}
+          description={cause && t(cause)}
           action={
             <AiFailureActions kind={stop.kind} retry={{ label: t('Retry'), onClick: retry }} />
           }
         />
       </ShortsNotice>
     );
+  }
 
   if (stop.reason === 'not_ready')
     return (

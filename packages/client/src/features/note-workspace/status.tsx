@@ -5,21 +5,16 @@ import { useQuery } from '@tanstack/react-query';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
-import { AiFailureActions, aiFailures, aiSettingsHelp } from '#client/lib/ai-failure.tsx';
+import { AiFailureActions, aiFailureMessage, aiSettingsHelp } from '#client/lib/ai-failure.tsx';
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { ConfigurationWait } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-
-/** What a provider failure says; `transient` is left to callers that know if a write was pending. */
-export function providerFailure(kind: ErrorKind | null | undefined) {
-  return kind && kind in aiFailures ? aiFailures[kind as keyof typeof aiFailures] : undefined;
-}
 
 /** A request the learner sent that failed, or whose outcome never arrived. */
 export function NoteError({ error, retry }: { error: unknown; retry?: () => void }) {
   const { t } = useI18n();
   const { kind } = toStudyError(error);
-  const refusal = kind === 'transient' ? undefined : providerFailure(kind);
+  const refusal = kind === 'transient' ? undefined : aiFailureMessage(kind);
 
   return (
     <ErrorState
@@ -64,7 +59,7 @@ export function WorkFailure({
   children?: ReactNode;
 }) {
   const { t } = useI18n();
-  const failure = providerFailure(kind);
+  const failure = aiFailureMessage(kind);
   const named = failedAction(work);
   const cause = t(failure ?? 'NoteWorkFailed');
 

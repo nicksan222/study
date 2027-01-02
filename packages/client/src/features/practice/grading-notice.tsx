@@ -1,4 +1,5 @@
 import { InfoIcon } from '@study/icons';
+import type { StaticMessageKey } from '@study/localization';
 import type { ConfigurationWaitReason, ErrorKind, QuizAttemptCompleted } from '@study/server/api';
 import { Notice } from '@study/ui';
 
@@ -43,15 +44,15 @@ export function GradingNotice({ block }: { block: GradingBlock }) {
 }
 
 /** Grading never resumes by itself, so a cause here must not ask to try again. */
-const gradingFailures = {
+const gradingFailures: Partial<Record<ErrorKind, StaticMessageKey>> = {
   ...aiFailures,
   rate_limited: 'PracticeGradingRateLimited',
   transient: 'PracticeGradingTransient'
-} as const;
+};
 
 function GradingFailure({ kind }: { kind: ErrorKind | undefined }) {
   const { t } = useI18n();
-  const cause = Object.entries(gradingFailures).find(([failure]) => failure === kind)?.[1];
+  const cause = kind && gradingFailures[kind];
   const text = [t('PracticeGradingFailed'), cause && t(cause), t('PracticeGradingRetake')]
     .filter(Boolean)
     .join(' ');

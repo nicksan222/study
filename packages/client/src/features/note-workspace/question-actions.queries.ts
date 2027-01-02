@@ -3,8 +3,8 @@ import type { VersionId, ChatMessage, Execution } from '@study/server/api';
 import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
+import { useModelRequest } from '#client/lib/model-request.ts';
 
-import { useModelRequest } from './model-request';
 import { workStopped } from './work-state';
 
 /** Shares version-bound question mutations and polls only active answer executions. */

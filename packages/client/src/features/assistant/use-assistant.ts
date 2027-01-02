@@ -1,9 +1,9 @@
 import { StudyError } from '@study/server/api';
-import type { NoteId, ChatMessage, ErrorKind, Note, Execution } from '@study/server/api';
+import type { NoteId, ChatMessage, Note, Execution } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { needsAiSettings, providerRefusal } from '#client/lib/ai-failure.tsx';
+import { providerRefusal, settingsOffered } from '#client/lib/ai-failure.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
@@ -64,8 +64,9 @@ export function useAssistant(scope?: NoteId) {
     sendError: mutation.error,
     setupExplained:
       busy ||
-      (readiness === 'setup' &&
-        needsSetup(execution?.failureKind, providerRefusal(mutation.error))),
+      [execution?.failureKind, providerRefusal(mutation.error)].some((kind) =>
+        settingsOffered(readiness, kind)
+      ),
     retry: () => {
       [note, history, latest, provenance, work, context].forEach((query) => query.refetch());
     },
@@ -166,11 +167,6 @@ function useReplyStop(execution: Execution | undefined, busy: boolean) {
     stopping: cancel.isPending || execution?.status === 'cancelling',
     stopFailed: busy && cancel.isError
   };
-}
-
-/** The thread already shows a failure whose way out is the AI models settings. */
-function needsSetup(...kinds: (ErrorKind | null | undefined)[]) {
-  return kinds.some(needsAiSettings);
 }
 
 function cancellable(execution: Execution | undefined) {

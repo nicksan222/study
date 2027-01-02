@@ -131,7 +131,11 @@ test('reports the provider failure with a way to Settings', async ({ expect }) =
       title: copy.TitleGenerationFailed,
       description: copy.AiFailureRateLimited,
       type: 'error',
-      actionProps: { children: copy.AiReadinessOpenSettings, onClick: openAiSettings }
+      actionProps: {
+        children: copy.AiReadinessOpenSettings,
+        'aria-haspopup': 'dialog',
+        onClick: openAiSettings
+      }
     })
   );
 });

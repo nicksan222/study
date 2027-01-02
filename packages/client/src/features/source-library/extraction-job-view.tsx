@@ -1,12 +1,11 @@
 import type { SourceId, ExecutionId } from '@study/server/api';
 import { SourceReader, StatusMessage } from '@study/ui';
 
-import { AiSettingsButton } from '#client/lib/ai-failure.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useAgentProgress } from '../agent-progress';
+import { ExtractionFailureActions } from './extraction-failure-actions';
 import type { ExtractionJob } from './extraction-job';
-import { ProcessingRetry } from './processing-retry';
 
 export function ExtractionSummary({
   sourceId,
@@ -18,16 +17,18 @@ export function ExtractionSummary({
   allowRetry: boolean;
 }) {
   const { t } = useI18n();
-  const settings = job.providerFailure?.settings;
 
   return (
     <SourceReader.ExtractionSummary>
       <StatusMessage data-material-extraction-status={job.status}>{t(job.summary)}</StatusMessage>
-      {(job.waitReason || settings === 'first') && <AiSettingsButton variant="ghost" />}
-      {allowRetry && job.retryRevision !== undefined && (
-        <ProcessingRetry sourceId={sourceId} revision={job.retryRevision} />
-      )}
-      {settings === 'after_retry' && <AiSettingsButton variant="ghost" />}
+      {/* Remounting forgets the error of an earlier retry once the job moves on. */}
+      <ExtractionFailureActions
+        key={job.retryRevision === undefined ? 'settled' : 'retryable'}
+        sourceId={sourceId}
+        job={job}
+        allowRetry={allowRetry}
+        quiet
+      />
     </SourceReader.ExtractionSummary>
   );
 }

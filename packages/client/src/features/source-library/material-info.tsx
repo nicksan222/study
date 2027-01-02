@@ -6,8 +6,7 @@ import {
   DurationIcon,
   ErrorIcon,
   HistoryIcon,
-  InfoIcon,
-  RetryIcon
+  InfoIcon
 } from '@study/icons';
 import { mediaSize, secondsTaken } from '@study/localization';
 import type { ExactExtraction, Source, SourceId } from '@study/server/api';
@@ -24,17 +23,16 @@ import {
 } from '@study/ui';
 import type { ReactNode } from 'react';
 
-import { AiSettingsButton } from '#client/lib/ai-failure.tsx';
 import { ConfigurationWait } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 
 import { omissionLabels, RetainedDocumentPreview } from '../document-presentation';
+import { ExtractionFailureActions } from './extraction-failure-actions';
 import { extractionWaits } from './extraction-job';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionDetails } from './extraction-job-view';
 import { OriginalDownload } from './original-download';
-import { ProcessingRetry } from './processing-retry';
 
 type Extraction = ExactExtraction;
 
@@ -307,29 +305,6 @@ export function MaterialInfo({
   );
 }
 
-function FailedExtractionActions({
-  sourceId,
-  revision,
-  settings
-}: {
-  sourceId: SourceId;
-  revision: number;
-  settings: NonNullable<ExtractionJob['providerFailure']>['settings'] | undefined;
-}) {
-  return (
-    <>
-      {settings === 'first' && <AiSettingsButton variant="default" />}
-      <ProcessingRetry
-        sourceId={sourceId}
-        revision={revision}
-        variant={settings === 'first' ? 'outline' : 'default'}
-        icon={<RetryIcon aria-hidden="true" />}
-      />
-      {settings === 'after_retry' && <AiSettingsButton />}
-    </>
-  );
-}
-
 /** Paused or failed extraction is explained above the material with its way out. */
 export function ExtractionNotice({ sourceId, job }: { sourceId: SourceId; job: ExtractionJob }) {
   const { t } = useI18n();
@@ -345,11 +320,7 @@ export function ExtractionNotice({ sourceId, job }: { sourceId: SourceId; job: E
       description={t(job.providerFailure?.message ?? 'MaterialExtractionFailedBody')}
       action={
         job.retryRevision !== undefined && (
-          <FailedExtractionActions
-            sourceId={sourceId}
-            revision={job.retryRevision}
-            settings={job.providerFailure?.settings}
-          />
+          <ExtractionFailureActions sourceId={sourceId} job={job} />
         )
       }
     />

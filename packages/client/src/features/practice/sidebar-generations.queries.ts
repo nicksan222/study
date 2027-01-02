@@ -1,7 +1,6 @@
 import type { ErrorKind } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
-import { needsAiSettings } from '#client/lib/ai-failure.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { localFamily, useLocalCell } from '#client/lib/local-state.ts';
@@ -56,10 +55,7 @@ function useGenerationRetry(requestId: string) {
   const failed = admitted?.outcome === 'failure';
   const waiting = !!attempt && !failed && (attempt.acknowledged || !!admitted);
   const rejection = retryRejection(admitted ? null : operation.error);
-  const reconnected = useSetupCompleted(
-    useAiReadiness('medium'),
-    needsAiSettings(rejection.refusal)
-  );
+  const reconnected = useSetupCompleted(useAiReadiness('medium'), rejection.refusal);
 
   return {
     isPending: operation.isPending || waiting,

@@ -1,8 +1,9 @@
 import { InfoIcon, SparklesIcon } from '@study/icons';
-import type { ModelTier } from '@study/server/api';
+import type { ErrorKind, ModelTier } from '@study/server/api';
 import { Notice, NoticeAction, NoticeRetry, StatusMessage } from '@study/ui';
 import type { ReactNode } from 'react';
 
+import { settingsOffered } from '#client/lib/ai-failure.tsx';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 import { openAiSettings } from '#client/lib/ai-settings-dialog.ts';
 import { useRefreshAiConfiguration } from '#client/lib/ai-settings.queries.ts';
@@ -95,17 +96,20 @@ function SetupNotice({ tier, appearance }: { tier: ModelTier; appearance?: Appea
 export function AiReadinessNotice({
   tier,
   state,
+  failure,
   appearance
 }: {
   tier: ModelTier;
   state: AiReadiness;
+  /** What stopped the work shown beside the notice, which may already lead to Settings. */
+  failure?: ErrorKind | null;
   appearance?: Appearance;
 }) {
   const { t } = useI18n();
 
   const known = useHeld(state, state === 'checking');
 
-  if (state === 'ready') return null;
+  if (state === 'ready' || settingsOffered(state, failure)) return null;
 
   if (known === 'unavailable')
     return <UnreachableNotice checking={state === 'checking'} appearance={appearance} />;

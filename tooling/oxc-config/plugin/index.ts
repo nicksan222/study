@@ -39,6 +39,7 @@ import serverPortable from './rules/server-portable.ts';
 import serverSpecHarness from './rules/server-spec-harness.ts';
 import serverStubServers from './rules/server-stub-servers.ts';
 import serverValidation from './rules/server-validation.ts';
+import sharedAiRecovery from './rules/shared-ai-recovery.ts';
 import sharedErrorState from './rules/shared-error-state.ts';
 import sharedLoading from './rules/shared-loading.ts';
 import sharedUiPatterns from './rules/shared-ui-patterns.ts';
@@ -100,6 +101,7 @@ export default definePlugin({
     'server-validation': serverValidation,
     'contract-validation': contractValidation,
     'server-stub-servers': serverStubServers,
+    'shared-ai-recovery': sharedAiRecovery,
     'shared-error-state': sharedErrorState,
     'shared-loading': sharedLoading,
     'shared-ui-patterns': sharedUiPatterns,

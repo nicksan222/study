@@ -3,7 +3,6 @@ import type { ChatMessage, Execution, MessageVersion } from '@study/server/api';
 import { Button, ErrorState, IconButton, Thinking } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 
-import { needsAiSettings } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { ConfigurationWait } from '#client/lib/configuration-wait.tsx';
@@ -107,8 +106,6 @@ function EndedWork({
 }) {
   const { readiness, retry, error } = useWorkRetry(message, version);
   const stopped = workStopped(execution);
-  const settingsOffered =
-    !stopped && readiness === 'setup' && needsAiSettings(execution.failureKind);
 
   return (
     <>
@@ -117,7 +114,13 @@ function EndedWork({
       ) : (
         <WorkFailure work={version.origin} kind={execution.failureKind} retry={retry} />
       )}
-      {retry && !settingsOffered && <AiReadinessNotice tier="medium" state={readiness} />}
+      {retry && (
+        <AiReadinessNotice
+          tier="medium"
+          state={readiness}
+          failure={stopped ? undefined : execution.failureKind}
+        />
+      )}
       {error && <NoteError error={error} />}
     </>
   );

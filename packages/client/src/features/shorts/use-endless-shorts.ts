@@ -101,7 +101,7 @@ function useRememberedStop(needed: ShortId | undefined, waiting: boolean) {
 function useProviderStop(readiness: AiReadiness): FeedStop | undefined {
   const known = useHeld(readiness, readiness === 'checking');
 
-  return readiness !== 'ready' && (known === 'setup' || known === 'unavailable')
+  return readiness !== 'ready' && known && known !== 'ready'
     ? { reason: 'not_ready', readiness }
     : undefined;
 }

@@ -5,8 +5,7 @@ import {
   FlashcardsIcon,
   StopIcon,
   WorkActivityIcon,
-  RetryIcon,
-  SettingsIcon
+  RetryIcon
 } from '@study/icons';
 import type { ErrorKind, ProjectId, MaterialGenerationSnapshot, Project } from '@study/server/api';
 import {
@@ -24,8 +23,12 @@ import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { AiFailureActions, aiFailures, needsAiSettings } from '#client/lib/ai-failure.tsx';
-import { openAiSettings } from '#client/lib/ai-settings-dialog.ts';
+import {
+  AiFailureActions,
+  AiFailureMenuItems,
+  aiFailureMessage,
+  needsAiSettings
+} from '#client/lib/ai-failure.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { appUrl } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -63,7 +66,7 @@ export function useGenerationFailure(failure: ErrorKind | null, refusal: ErrorKi
      * Offers the same setup again, unless it held too little new practice or the server declined
      * its sources.
      */
-    kept: cause !== 'not_enough' && (refusal === null || refusal in aiFailures)
+    kept: cause !== 'not_enough' && (refusal === null || aiFailureMessage(refusal) !== undefined)
   };
 }
 
@@ -227,14 +230,12 @@ function GenerationMenu({
         <WorkActivityIcon aria-hidden="true" />
         {t('AgentActivityDetails')}
       </ContextMenuItem>
-      {needsAiSettings(cause) && <AiSettingsMenuItem />}
       {cause && (
-        <ContextMenuItem disabled={busy} onClick={onRetry}>
-          <RetryIcon aria-hidden="true" />
-          {t('PracticeGenerationRetryAction')}
-        </ContextMenuItem>
+        <AiFailureMenuItems
+          kind={cause}
+          retry={{ label: t('PracticeGenerationRetryAction'), disabled: busy, onClick: onRetry }}
+        />
       )}
-      {cause === 'rate_limited' && <AiSettingsMenuItem />}
       <CopySubmenu
         choices={[
           { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
@@ -247,17 +248,6 @@ function GenerationMenu({
         {t(cause ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}
       </ContextMenuItem>
     </ContextMenuPopup>
-  );
-}
-
-function AiSettingsMenuItem() {
-  const { t } = useI18n();
-
-  return (
-    <ContextMenuItem onClick={openAiSettings}>
-      <SettingsIcon aria-hidden="true" />
-      {t('AiReadinessOpenSettings')}
-    </ContextMenuItem>
   );
 }
 

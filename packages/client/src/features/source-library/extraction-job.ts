@@ -8,7 +8,7 @@ import type {
   SourceProcessingJob
 } from '@study/server/api';
 
-import { aiFailures, needsAiSettings } from '#client/lib/ai-failure.tsx';
+import { aiFailureMessage } from '#client/lib/ai-failure.tsx';
 
 type Processing = SourceProcessingJob;
 
@@ -38,11 +38,8 @@ export const extractionWaits = {
 
 type Status = keyof typeof statusLabels;
 
-/** Why the AI provider did not extract the text, and whether Settings comes before a retry. */
-type ProviderFailure = {
-  message: StaticMessageKey;
-  settings: 'first' | 'after_retry' | 'unneeded';
-};
+/** Why the AI provider did not extract the text, and the kind that decides the way out. */
+type ProviderFailure = { message: StaticMessageKey; kind: ErrorKind };
 
 export type ExtractionJob = {
   status: Status;
@@ -139,21 +136,13 @@ function describeProviderFailure(
   )
     return;
 
+  // Only another model can read a file that this one refused.
   if (kind === 'unsupported')
-    return { message: 'SourceExtractionModelRejected', settings: 'first' };
+    return { message: 'SourceExtractionModelRejected', kind: 'model_unavailable' };
 
-  if (!hasAiFailure(kind)) return;
+  const message = aiFailureMessage(kind);
 
-  if (needsAiSettings(kind)) return { message: aiFailures[kind], settings: 'first' };
-
-  return {
-    message: aiFailures[kind],
-    settings: kind === 'rate_limited' ? 'after_retry' : 'unneeded'
-  };
-}
-
-function hasAiFailure(kind: ErrorKind): kind is keyof typeof aiFailures {
-  return kind in aiFailures;
+  return message && { message, kind };
 }
 
 function retryRevision(

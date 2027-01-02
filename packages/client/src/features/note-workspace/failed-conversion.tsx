@@ -9,7 +9,6 @@ import {
   ContextMenuTrigger
 } from '@study/ui';
 
-import { needsAiSettings } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -33,9 +32,7 @@ export function FailedMessageConversion({
 
   return (
     <>
-      {!(readiness === 'setup' && needsAiSettings(failureKind)) && (
-        <AiReadinessNotice tier="tiny" state={readiness} />
-      )}
+      <AiReadinessNotice tier="tiny" state={readiness} failure={failureKind} />
       <ContextMenu>
         <ContextMenuTrigger render={<div />} onContextMenu={deferContextMenu}>
           <WorkFailure

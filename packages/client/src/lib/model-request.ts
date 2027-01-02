@@ -1,3 +1,4 @@
+import type { StaticMessageKey } from '@study/localization';
 import type { ModelTier } from '@study/server/api';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
@@ -6,6 +7,11 @@ import { useRefreshAiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import { useAiSetupReason } from '#client/lib/ai-setup.ts';
 
 const ready = { disabled: false, reason: undefined, popup: undefined } as const;
+
+/** In place of a request that only a change in Settings can unblock. */
+export function settingsRequest(reason: StaticMessageKey) {
+  return { disabled: false, reason, popup: 'dialog', run: openAiSettings } as const;
+}
 
 /**
  * How a control that sends a model request at once behaves. Without a provider it stays
@@ -24,7 +30,7 @@ export function useModelRequest(tier: ModelTier) {
       popup: undefined,
       run: refresh
     },
-    setup: { disabled: false, reason: setup, popup: 'dialog', run: openAiSettings }
+    setup: settingsRequest(setup)
   } as const;
 
   return {

@@ -1,19 +1,12 @@
 import type { ChatMessage, ErrorKind, MessageId } from '@study/server/api';
 import { Assistant, RetryButton, RichNoteContent } from '@study/ui';
 
-import {
-  AiFailureActions,
-  aiFailures,
-  AiSettingsButton,
-  providerRefusal
-} from '#client/lib/ai-failure.tsx';
+import { AiFailureActions, aiFailureMessage, providerRefusal } from '#client/lib/ai-failure.tsx';
 import { configurationWaits } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useAssistantReply } from './assistant.queries';
 import { useReply, useResend } from './use-reply';
-
-const causes: Partial<Record<ErrorKind, (typeof aiFailures)[keyof typeof aiFailures]>> = aiFailures;
 
 type ReplyModel = ReturnType<typeof useReply>;
 
@@ -75,7 +68,7 @@ function ReplyOutcome({ model, messageId }: { model: ReplyModel; messageId: Mess
         tone="waiting"
         title={t('AssistantSetupTitle')}
         description={`${t(configurationWaits[outcome.reason])} ${t('AssistantSetupDescription')}`}
-        actions={<AiSettingsButton variant="default" />}
+        actions={<AiFailureActions kind={outcome.reason} />}
       />
     );
 
@@ -121,7 +114,7 @@ function ReplyFailure({
   const { t } = useI18n();
   const resend = useResend(messageId);
   const shown = resend.error ? providerRefusal(resend.error) : kind;
-  const cause = shown && causes[shown];
+  const cause = aiFailureMessage(shown);
   const kept = stopped ? undefined : t('AssistantReplyFailedDescription');
   const retry = {
     label: t('AssistantSendAgain'),

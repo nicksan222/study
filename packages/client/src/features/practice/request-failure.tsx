@@ -5,7 +5,7 @@ import {
   AiFailureActions,
   aiFailures,
   aiSettingsHelp,
-  needsAiSettings
+  settingsOffered
 } from '#client/lib/ai-failure.tsx';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -56,11 +56,11 @@ export function RequestFailure({
   readiness: AiReadiness;
 }) {
   const { t } = useI18n();
-  const outdated = useSetupCompleted(readiness, needsAiSettings(kind));
+  const outdated = useSetupCompleted(readiness, kind);
   const current = outdated ? undefined : kind;
   const recoverable = retry || alternative || aiSettingsHelp(current);
 
-  if (readiness === 'setup' && needsAiSettings(kind)) return null;
+  if (settingsOffered(readiness, kind)) return null;
 
   return (
     <ErrorState

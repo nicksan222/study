@@ -10,8 +10,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useModelRequest } from '#client/lib/model-request.ts';
 
-import { useModelRequest } from './model-request';
 import { reanswerNote, rewriteNote } from './note-workspace.queries';
 
 export type MessageWorkTarget = {

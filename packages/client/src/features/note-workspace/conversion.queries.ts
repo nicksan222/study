@@ -3,9 +3,8 @@ import type { VersionId, ChatMessage } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { useModelRequest } from '#client/lib/model-request.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
-
-import { useModelRequest } from './model-request';
 
 /** Discovers eligible methods and retains immutable request variables for transport retries. */
 export function useMessageConversion(message: ChatMessage, versionId: VersionId) {

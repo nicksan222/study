@@ -29,7 +29,6 @@ import {
   DictationTextarea,
   useDictationSubmission
 } from '#client/features/voice/index.ts';
-import { needsAiSettings } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { toStudyError } from '#client/lib/api/index.ts';
 
@@ -294,15 +293,6 @@ function MessageActionButton({
   );
 }
 
-/** The refused request already leads to the same Settings as the readiness notice would. */
-function settingsOffered({ readiness, draft }: MessageActionsModel) {
-  return (
-    readiness === 'setup' &&
-    draft.error !== undefined &&
-    needsAiSettings(toStudyError(draft.error).kind)
-  );
-}
-
 function MessageEditDialog({ model }: { model: MessageActionsModel }) {
   const { draft, t } = model;
   const labels = {
@@ -344,10 +334,13 @@ function MessageEditDialog({ model }: { model: MessageActionsModel }) {
           }
         />
         <WorkspaceSurface.ContextDialogBody>
-          {draft.mode &&
-            draft.mode !== 'edit' &&
-            draft.mode !== 'activate' &&
-            !settingsOffered(model) && <AiReadinessNotice tier="medium" state={model.readiness} />}
+          {draft.mode && draft.mode !== 'edit' && draft.mode !== 'activate' && (
+            <AiReadinessNotice
+              tier="medium"
+              state={model.readiness}
+              failure={draft.error === undefined ? undefined : toStudyError(draft.error).kind}
+            />
+          )}
           <MessageEditor model={model} />
           <MessageRecovery model={model} />
         </WorkspaceSurface.ContextDialogBody>

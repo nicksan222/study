@@ -26,7 +26,7 @@ import {
   DictationSubmissionScope,
   useTextDictation
 } from '#client/features/voice/index.ts';
-import { AiFailureActions, aiFailures, providerRefusal } from '#client/lib/ai-failure.tsx';
+import { AiFailureActions, aiFailureMessage, providerRefusal } from '#client/lib/ai-failure.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -143,14 +143,13 @@ function SendFailure({ model }: { model: Model }) {
   if (!model.sendError) return null;
 
   const kind = providerRefusal(model.sendError);
+  const cause = aiFailureMessage(kind);
 
   return (
     <Assistant.Failure
       title={t('AssistantSendFailed')}
       description={
-        kind
-          ? `${t(aiFailures[kind])} ${t('AssistantDraftKept')}`
-          : t('AssistantSendFailedDescription')
+        cause ? `${t(cause)} ${t('AssistantDraftKept')}` : t('AssistantSendFailedDescription')
       }
       actions={
         <AiFailureActions

@@ -649,7 +649,8 @@ test('Board AI activity waiting', async ({
   const dialog = page.getByRole('dialog', { name: copy.Settings });
   const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
 
-  await refuseScans(context, waitKinds);
+  const { sources, accept } = await refuseScans(context, waitKinds);
+
   await page.goto('/notes');
   await page.getByRole('button', { name: copy.Settings, exact: true }).click();
   await dialog
@@ -672,12 +673,17 @@ test('Board AI activity waiting', async ({
       await expect(details).toBeHidden();
     }
   });
+
+  // Opening the AI models refreshes their catalog, which wakes every paused scan.
+  const calls = waitKinds.map(() => accept(transcribed));
+
   await dialog.getByText(shownAs.auth).click();
   await details.getByRole('button', { name: copy.AiSettingsTitle, exact: true }).click();
   await expect(details).toBeHidden();
   await expect(
     dialog.getByRole('heading', { name: copy.AiSettingsTitle, exact: true })
   ).toBeVisible();
+  await expectTranscribed(context, sources.values(), calls);
 });
 
 test('Board AI note title paused and failed', async ({

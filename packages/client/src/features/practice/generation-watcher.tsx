@@ -2,8 +2,7 @@ import { toastManager } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
-import { aiSettingsHelp } from '#client/lib/ai-failure.tsx';
-import { openAiSettings } from '#client/lib/ai-settings-dialog.ts';
+import { aiFailureToastAction } from '#client/lib/ai-failure.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -33,13 +32,7 @@ export function GenerationWatcher({ id, settled }: { id: string; settled: (id: s
         ),
         description: t(generationFailures[failure]),
         type: 'error',
-        actionProps: aiSettingsHelp(failure)
-          ? {
-              children: t('AiReadinessOpenSettings'),
-              'aria-haspopup': 'dialog',
-              onClick: openAiSettings
-            }
-          : undefined
+        actionProps: aiFailureToastAction(failure, t)
       });
 
     settled(id);

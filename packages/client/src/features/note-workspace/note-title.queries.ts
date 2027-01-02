@@ -4,14 +4,11 @@ import { toastManager } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { aiSettingsHelp } from '#client/lib/ai-failure.tsx';
-import { openAiSettings } from '#client/lib/ai-settings-dialog.ts';
+import { aiFailureMessage, aiFailureToastAction } from '#client/lib/ai-failure.tsx';
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { configurationWaits } from '#client/lib/configuration-wait.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-
-import { useModelRequest } from './model-request';
-import { providerFailure } from './status';
+import { settingsRequest, useModelRequest } from '#client/lib/model-request.ts';
 
 /** Observes durable completion; committed server revisions update the title everywhere. */
 export function useRegenerateNoteTitle(id: NoteId) {
@@ -29,16 +26,12 @@ export function useRegenerateNoteTitle(id: NoteId) {
     (item) => item.status === 'completed' || item.status === 'cancelled'
   );
   const report = useCallback(
-    (kind: ErrorKind | null, cause: StaticMessageKey | undefined = providerFailure(kind)) => {
-      const settings = aiSettingsHelp(kind);
-
+    (kind: ErrorKind | null, cause: StaticMessageKey | undefined = aiFailureMessage(kind)) => {
       toastManager.add({
         title: t('TitleGenerationFailed'),
         description: t(cause ?? 'TitleGenerationError'),
         type: 'error',
-        ...(settings && {
-          actionProps: { children: t('AiReadinessOpenSettings'), onClick: openAiSettings }
-        })
+        actionProps: aiFailureToastAction(kind, t)
       });
     },
     [t]
@@ -73,12 +66,7 @@ export function useRegenerateNoteTitle(id: NoteId) {
   return {
     ...request,
     ...(pending && { disabled: true }),
-    ...(wait && {
-      disabled: false,
-      reason: configurationWaits[wait],
-      popup: 'dialog' as const,
-      run: openAiSettings
-    }),
+    ...(wait && settingsRequest(configurationWaits[wait])),
     paused: !!wait,
     working: pending && !wait
   };
