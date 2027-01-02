@@ -194,12 +194,13 @@ test('Practice AI generation setup failure', async ({
     await captureDetails();
     await row.closeDetails();
   });
-  await page.reload();
   await study.settings({ language: Language.ITALIAN });
+  await page.reload();
   await expectScreenshot('setup-failed', {
     ready: () => expect(failed.main.getByText(catalogs.italian.AiFailureAuth)).toBeVisible()
   });
   await study.settings({ language: Language.ENGLISH });
+  await page.reload();
   await aiSettings.reconnect();
   await failed.recover();
 });
@@ -499,10 +500,11 @@ test('Practice AI generation not enough', async ({
     await captureDetails();
     await row.closeDetails();
   });
-  await page.reload();
   await study.settings({ language: Language.ITALIAN });
+  await page.reload();
   await capture(catalogs.italian);
   await study.settings({ language: Language.ENGLISH });
+  await page.reload();
   await again.click();
   await expect(page.getByRole('dialog', { name: copy.PracticeGenerate })).toBeVisible();
 });
